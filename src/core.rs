@@ -393,3 +393,149 @@ pub fn confirm(win: &impl IsA<gtk::Widget>, title: &str, body: &str, yes: &str, 
     });
     d.present(Some(win));
 }
+
+/// A row that does something on a click, with an arrow or a button at its end.
+pub fn open_row(g: &adw::PreferencesGroup, title: &str, subtitle: &str) -> adw::ActionRow {
+    let r = row(title, subtitle);
+    r.set_activatable(true);
+    r.add_suffix(&ui::image("go-next-symbolic"));
+    g.add(&r);
+    r
+}
+
+pub fn button_row(g: &adw::PreferencesGroup, title: &str, subtitle: &str, button: &str) -> (adw::ActionRow, gtk::Button) {
+    let (r, b) = (row(title, subtitle), ui::text_button(button));
+    r.add_suffix(&b);
+    g.add(&r);
+    (r, b)
+}
+
+/// Does a line fit what was typed? All words must be in it.
+pub fn fits(text: &str, search: &str) -> bool {
+    let text = text.to_lowercase();
+    search.to_lowercase().split_whitespace().all(|w| text.contains(w))
+}
+
+/// Choose one of many: a list with a search field. Items are a title and a smaller second line.
+pub fn pick(win: &impl IsA<gtk::Widget>, title: &str, hint: &str, items: &[(String, String)], done: impl Fn(usize) + 'static) {
+    let d = adw::Dialog::builder().title(title).content_width(ui::px(460.0)).content_height(ui::px(560.0)).build();
+    let search = gtk::SearchEntry::builder().placeholder_text(hint).margin_start(12).margin_end(12).margin_bottom(8).build();
+    let lines: Vec<String> = items.iter().enumerate().map(|(i, (a, b))| format!("{i}\t{a}\t{b}")).collect();
+    let model = gtk::StringList::new(&lines.iter().map(|s| s.as_str()).collect::<Vec<_>>());
+    let words = search.clone();
+    let filter = gtk::CustomFilter::new(move |o| {
+        let line = o.downcast_ref::<gtk::StringObject>().map(|s| s.string()).unwrap_or_default();
+        fits(line.split_once('\t').map(|x| x.1).unwrap_or(""), &words.text())
+    });
+    let shown = gtk::FilterListModel::new(Some(model), Some(filter.clone()));
+    let make = gtk::SignalListItemFactory::new();
+    make.connect_setup(|_, i| {
+        let Some(i) = i.downcast_ref::<gtk::ListItem>() else { return };
+        let b = ui::vbox(2);
+        (b.set_margin_top(8), b.set_margin_bottom(8), b.set_margin_start(8), b.set_margin_end(8));
+        b.append(&ui::label("", &[]));
+        b.append(&ui::label("", &["dim-label", "caption"]));
+        i.set_child(Some(&b));
+    });
+    make.connect_bind(|_, i| {
+        let Some(i) = i.downcast_ref::<gtk::ListItem>() else { return };
+        let line = i.item().and_downcast::<gtk::StringObject>().map(|s| s.string()).unwrap_or_default();
+        let mut parts = line.split('\t').skip(1);
+        let mut next = i.child().and_then(|b| b.first_child());
+        while let Some(l) = next {
+            let text = parts.next().unwrap_or("");
+            if let Some(l) = l.downcast_ref::<gtk::Label>() { l.set_label(text) }
+            l.set_visible(!text.is_empty());
+            next = l.next_sibling();
+        }
+    });
+    let list = gtk::ListView::builder().model(&gtk::NoSelection::new(Some(shown.clone()))).factory(&make).single_click_activate(true)
+        .css_classes(["navigation-sidebar"]).build();
+    let none = adw::StatusPage::builder().title("Nothing found").icon_name("edit-find-symbolic").css_classes(["compact"]).build();
+    let stack = gtk::Stack::builder().vexpand(true).build();
+    stack.add_child(&gtk::ScrolledWindow::builder().child(&list).hscrollbar_policy(gtk::PolicyType::Never).build());
+    stack.add_child(&none);
+    let body = ui::vbox(0);
+    body.append(&search);
+    body.append(&stack);
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&adw::HeaderBar::new());
+    view.set_content(Some(&body));
+    d.set_child(Some(&view));
+    let (all, dialog) = (shown.clone(), d.clone());
+    let choose = Rc::new(move |at: u32| {
+        let Some(line) = all.item(at).and_downcast::<gtk::StringObject>().map(|s| s.string()) else { return };
+        let Some(i) = line.split('\t').next().and_then(|n| n.parse().ok()) else { return };
+        dialog.close();
+        done(i);
+    });
+    let c = choose.clone();
+    list.connect_activate(move |_, at| c(at));
+    search.connect_activate(move |_| choose(0));
+    let l = list.clone();
+    search.connect_search_changed(move |_| {
+        filter.changed(gtk::FilterChange::Different);
+        let first = shown.item(0);
+        stack.set_visible_child(&if first.is_some() { stack.first_child().unwrap() } else { none.clone().upcast() });
+        if first.is_some() { l.scroll_to(0, gtk::ListScrollFlags::NONE, None) }
+    });
+    d.set_focus(Some(&search));
+    d.present(Some(win));
+}
+
+/// What a form asks for.
+pub enum Ask<'a> {
+    Text(&'a str, &'a str),
+    Secret(&'a str),
+    Switch(&'a str, &'a str),
+}
+
+/// A small window with fields. `check` says what is wrong with them, `done` gets them when all is well.
+/// A switch counts as "yes" or "".
+pub fn form(win: &impl IsA<gtk::Widget>, title: &str, note: &str, fields: &[Ask], button: &str,
+            check: impl Fn(&[String]) -> Option<String> + 'static, done: impl Fn(Vec<String>) + 'static) {
+    let d = adw::Dialog::builder().title(title).content_width(ui::px(440.0)).build();
+    let g = group("", note);
+    let rows: Vec<gtk::Widget> = fields.iter().map(|f| match f {
+        Ask::Text(t, v) => adw::EntryRow::builder().use_markup(false).title(*t).text(*v).activates_default(true).build().upcast::<gtk::Widget>(),
+        Ask::Secret(t) => adw::PasswordEntryRow::builder().use_markup(false).title(*t).activates_default(true).build().upcast(),
+        Ask::Switch(t, s) => adw::SwitchRow::builder().use_markup(false).title(*t).subtitle(*s).build().upcast(),
+    }).collect();
+    rows.iter().for_each(|r| g.add(r));
+    let (wrong, ok) = (ui::label("", &["error"]), ui::text_button(button));
+    wrong.set_wrap(true);
+    wrong.set_ellipsize(gtk::pango::EllipsizeMode::None);
+    wrong.set_visible(false);
+    ok.set_css_classes(&["suggested-action", "pill"]);
+    ok.set_halign(gtk::Align::Center);
+    let b = ui::vbox(14);
+    (b.set_margin_top(6), b.set_margin_bottom(20), b.set_margin_start(18), b.set_margin_end(18));
+    b.append(&g);
+    b.append(&wrong);
+    b.append(&ok);
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&adw::HeaderBar::new());
+    view.set_content(Some(&b));
+    d.set_child(Some(&view));
+    d.set_default_widget(Some(&ok));
+    if let Some(r) = rows.first() { d.set_focus(Some(r)) }
+    let dialog = d.clone();
+    ok.connect_clicked(move |_| {
+        let all: Vec<String> = rows.iter().map(|r| match (r.downcast_ref::<adw::EntryRow>(), r.downcast_ref::<adw::SwitchRow>()) {
+            (Some(e), _) => e.text().to_string(),
+            (_, Some(s)) if s.is_active() => "yes".into(),
+            _ => String::new(),
+        }).collect();
+        match check(&all) {
+            Some(e) => {
+                wrong.set_label(&e);
+                wrong.set_visible(true);
+            }
+            None => {
+                dialog.close();
+                done(all);
+            }
+        }
+    });
+    d.present(Some(win));
+}

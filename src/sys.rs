@@ -125,6 +125,23 @@ pub fn xf_set(channel: &str, prop: &str, kind: &str, value: &str) -> Res<()> {
     sh(&["xfconf-query", "-c", channel, "-p", prop, "-n", "-t", kind, "-s", value]).map(|_| ())
 }
 
+/// Everything in a channel with its value. Lists show as "[a,b]".
+pub fn xf_all(channel: &str) -> Vec<(String, String)> {
+    try_sh(&["xfconf-query", "-c", channel, "-lv"]).lines().filter_map(|l| {
+        let (k, v) = l.split_once(char::is_whitespace).unwrap_or((l, ""));
+        k.starts_with('/').then(|| (k.to_string(), v.trim().to_string()))
+    }).collect()
+}
+
+pub fn xf_ints(channel: &str, prop: &str, list: &[i64]) -> Res<()> {
+    let list: Vec<String> = list.iter().map(|n| n.to_string()).collect();
+    let mut cmd = vec!["xfconf-query", "-c", channel, "-p", prop, "-n", "-a"];
+    for n in &list {
+        cmd.extend(["-t", "int", "-s", n]);
+    }
+    sh(&cmd).map(|_| ())
+}
+
 // ------------------------------------------------------------------ D-Bus ---
 pub fn call(bus: gio::BusType, dest: &str, path: &str, iface: &str, method: &str, args: Option<&Variant>) -> Result<Variant, glib::Error> {
     gio::bus_get_sync(bus, gio::Cancellable::NONE)?.call_sync(
@@ -1423,7 +1440,7 @@ pub fn apps() -> Vec<App> {
 
 /// A command line of a menu entry without its places for files.
 pub fn plain_command(line: &str) -> String {
-    Regex::new(r"\s*%[a-zA-Z]").unwrap().replace_all(line, "").replace("%%", "%")
+    Regex::new(r"(\s+--)?\s*%[a-zA-Z]").unwrap().replace_all(line, "").replace("%%", "%")
 }
 
 pub fn open_app(id: &str) -> Res<()> {
@@ -1467,10 +1484,29 @@ pub fn removal(package: &str) -> Res<Vec<String>> {
 
 /// The system's own password window asks first. No time limit that could stop it half way.
 pub fn as_admin(cmd: &[&str]) -> Res<()> {
+    as_admin_with(cmd, None)
+}
+
+/// Did the person close the password window?
+fn refused(o: &Out) -> bool {
+    !o.ok && ["dismissed", "Not authorized", "Access denied", "authentication required"].iter().any(|t| o.err.contains(t))
+}
+
+/// For programs that ask for the password themselves when they need it, such as timedatectl.
+pub fn ask_system(cmd: &[&str]) -> Res<()> {
+    let o = exec(cmd, None, 3600)?;
+    if refused(&o) {
+        return Err("Cancelled, nothing was changed".into());
+    }
+    checked(cmd, o).map(|_| ())
+}
+
+/// Secrets go in through `stdin`: other programs can read a command line.
+pub fn as_admin_with(cmd: &[&str], stdin: Option<String>) -> Res<()> {
     let mut all = vec!["pkexec"];
     all.extend(cmd);
-    let o = exec(&all, None, 6 * 3600)?;
-    if !o.ok && (o.err.contains("dismissed") || o.err.contains("Not authorized")) {
+    let o = exec(&all, stdin, 6 * 3600)?;
+    if refused(&o) {
         return Err("Cancelled, nothing was changed".into());
     }
     if o.err.contains("Could not get lock") || o.err.contains("Unable to acquire") {

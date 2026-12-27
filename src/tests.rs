@@ -221,3 +221,112 @@ fn looks() {
     assert_eq!([0.0, 0.5, 1.0].map(crate::fade::left), [1.0, 0.5, 0.0]);
     assert_eq!(parse_font("JetBrains Mono 10"), ("JetBrains Mono".into(), 10));
 }
+
+#[test]
+fn reads_keyboard_layouts() {
+    use crate::keyboard::*;
+    let text = "! model\n  pc105           Generic\n! layout\n  fr              French\n  custom          A user-defined custom Layout\n! variant\n  azerty          fr: French (AZERTY)\n! option\n  grp:toggle  Right Alt\n";
+    let l = |c: &str, v: &str| Layout { code: c.into(), variant: v.into() };
+    assert_eq!(parse_catalog(text), [(l("fr", ""), "French".to_string()), (l("fr", "azerty"), "French (AZERTY)".to_string())]);
+    assert_eq!(pair("us,fr,ara", ",azerty"), [l("us", ""), l("fr", "azerty"), l("ara", "")]);
+    assert_eq!(pair("", ""), []);
+}
+
+#[test]
+fn language_sign_goes_next_to_the_icons() {
+    use crate::keyboard::with_sign;
+    let p = |k: &str, v: &str| (k.to_string(), v.to_string());
+    let all = [p("/panels/panel-1/plugin-ids", "[1,14,17]"), p("/panels/panel-2/plugin-ids", "[201]"), p("/plugins/plugin-14", "systray")];
+    assert_eq!(with_sign(&all, 300), Some(("/panels/panel-1/plugin-ids".into(), vec![1, 14, 300, 17])));
+    assert_eq!(with_sign(&all[..2], 300), Some(("/panels/panel-1/plugin-ids".into(), vec![1, 14, 17, 300])));
+    assert_eq!(with_sign(&[], 1), None);
+}
+
+#[test]
+fn reads_shortcuts() {
+    use crate::keyboard::*;
+    let p = |k: &str, v: &str| (k.to_string(), v.to_string());
+    let all = [p("/commands/custom/<Super>e", "exo-open --launch FileManager"), p("/commands/custom/override", "true"), p("/commands/custom/<Super>e/startup-notify", "true"),
+               p("/commands/default/<Alt>F1", "x"), p("/xfwm4/custom/<Alt>F4", "close_window_key"), p("/xfwm4/custom/Left", "left_key")];
+    let s: Vec<_> = parse_shortcuts(&all).into_iter().map(|s| (s.owner, s.key)).collect();
+    assert_eq!(s, [("commands", "<Super>e".to_string()), ("xfwm4", "<Alt>F4".to_string())]);
+    assert_eq!(window_action("move_window_prev_workspace_key"), "Move window previous workspace");
+    assert_eq!(media_name("AudioRaiseVolume"), "Raise Volume");
+    assert_eq!(command_name("/usr/share/kali-themes/xfce4-screenshooter --region --clipboard"), Some("Copy a picture of an area"));
+}
+
+#[test]
+fn finds_real_mice() {
+    use crate::mouse::*;
+    assert_eq!(xfce_name("PIXA3854:00 093A:0274 Touchpad"), "PIXA385400_093A0274_Touchpad");
+    let d = |n: &str, p: i32, tap| Device { name: n.into(), product: vec![1, p], tap, ..Default::default() };
+    let left: Vec<String> = real(vec![d("Pad", 1, Some(true)), d("Pad Mouse", 1, None), d("USB Mouse", 2, None)]).into_iter().map(|d| d.name).collect();
+    assert_eq!(left, ["Pad", "USB Mouse"]);
+}
+
+#[test]
+fn changes_clock_formats() {
+    use crate::region::*;
+    let c = |day24, seconds| Clock { day24, seconds };
+    let f = "%a %d %b  %H:%M";
+    assert_eq!(read_clock(f), Some(c(true, false)));
+    let twelve = write_clock(f, c(false, true)).unwrap();
+    assert_eq!(twelve, "%a %d %b  %I:%M:%S %p");
+    assert_eq!(read_clock(&twelve), Some(c(false, true)));
+    assert_eq!(write_clock(&twelve, c(true, false)).unwrap(), f);
+    assert_eq!(write_clock("%R", c(true, true)).unwrap(), "%H:%M:%S");
+    assert_eq!(read_clock("%A"), None);
+}
+
+#[test]
+fn reads_languages() {
+    use crate::region::*;
+    assert_eq!(parse_locale("LC_IDENTIFICATION\nlanguage   \"Arabic\"\nterritory  \"Algeria\"\n").as_deref(), Some("Arabic (Algeria)"));
+    assert_eq!(parse_vars("# x=1\nLANG=\"en_US.UTF-8\"\nLC_TIME=fr_FR.UTF-8\n"), [("LANG".into(), "en_US.UTF-8".into()), ("LC_TIME".into(), "fr_FR.UTF-8".into())]);
+}
+
+#[test]
+fn reads_users() {
+    use crate::users::*;
+    let g = parse_groups("sudo:x:27:amir\nfamily:x:1005:amir,sara\nempty:x:1006:\n");
+    assert_eq!((g[1].members.len(), g[2].members.len(), admin_group(&g)), (2, 0, "sudo"));
+    let u = parse_users("root:x:0:0:root:/root:/bin/bash\namir:x:1000:1000:Amir,,,:/home/amir:/bin/zsh\nsara:x:1001:1001::/home/sara:/bin/bash\nnobody:x:65534:1::/:/usr/sbin/nologin\n", &g);
+    assert_eq!(u.iter().map(|u| (u.name.as_str(), u.full.as_str(), u.admin)).collect::<Vec<_>>(), [("amir", "Amir", true), ("sara", "sara", false)]);
+    let taken = ["sara".to_string()];
+    for bad in ["", "Sara", "1a", "a b", "-r", "a:b", "sara"] { assert!(wrong_name(bad, &taken).is_some(), "{bad}") }
+    assert_eq!(wrong_name("sara-2", &taken), None);
+    assert_eq!(passwd_error("passwd: Authentication token manipulation error"), "The current password is wrong");
+}
+
+#[test]
+fn switches_startup_apps() {
+    use crate::startup::*;
+    let top = std::env::temp_dir().join(format!("xettings-startup-{}", std::process::id()));
+    let (sys, mine) = (top.join("sys"), top.join("mine"));
+    std::fs::create_dir_all(&sys).unwrap();
+    let app = "[Desktop Entry]\nName=App\nName[fr]=Appli\nExec=app\n";
+    std::fs::write(sys.join("app.desktop"), app).unwrap();
+    std::fs::write(sys.join("gnome.desktop"), "[Desktop Entry]\nName=G\nExec=g\nOnlyShowIn=GNOME;\n").unwrap();
+    std::fs::write(sys.join("off.desktop"), "[Desktop Entry]\nName=Off\nExec=off\n").unwrap();
+    std::fs::create_dir_all(&mine).unwrap();
+    std::fs::write(mine.join("off.desktop"), "[Desktop Entry]\nHidden=true\n").unwrap();
+    let all = || entries(&sys, &mine).into_iter().map(|a| (a.name, a.on, a.own)).collect::<Vec<_>>();
+    assert_eq!(all(), [("App".to_string(), true, false), ("Off".to_string(), false, false)]);
+    switch(&sys, &mine, "app.desktop", false).unwrap();
+    assert_eq!(all()[0], ("App".to_string(), false, false));
+    assert!(std::fs::read_to_string(mine.join("app.desktop")).unwrap().contains("Name[fr]=Appli"));
+    switch(&sys, &mine, "app.desktop", true).unwrap();
+    assert!(!mine.join("app.desktop").exists() && std::fs::read_to_string(sys.join("app.desktop")).unwrap() == app);
+    // This one had nothing but "Hidden", so taking that away must bring the whole entry back.
+    switch(&sys, &mine, "off.desktop", true).unwrap();
+    assert_eq!(all()[1], ("Off".to_string(), true, false));
+    std::fs::remove_dir_all(&top).unwrap();
+}
+
+#[test]
+fn reads_start_time() {
+    use crate::startup::start_time;
+    assert_eq!(start_time("Startup finished in 5.0s (firmware) + 1.9s (userspace) = 18.548s \nx").as_deref(), Some("19 seconds"));
+    assert_eq!(start_time("Startup finished in 1s (kernel) = 1min 2.5s").as_deref(), Some("1 min 2 s"));
+    assert_eq!(start_time("Bootup is not yet finished"), None);
+}

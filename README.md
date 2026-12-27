@@ -4,10 +4,10 @@
 
 # Xettings
 
-**A modern settings app for XFCE, with matching top bar menus.**
+### The settings app XFCE deserves
 
-Wi-Fi, Bluetooth, hotspot, sound, screens, battery, themes, apps and storage in one place,<br>
-written in Rust with GTK 4 and libadwaita.
+**One modern window instead of a dozen old ones, and top bar menus that match.**<br>
+Keep the light, fast desktop you like. Give it settings that feel like this decade.
 
 ![Desktop: XFCE](https://img.shields.io/badge/desktop-XFCE_4.20-2284F2?logo=xfce&logoColor=white)
 ![Display: X11](https://img.shields.io/badge/display-X11_only-F28834?logo=xorg&logoColor=white)
@@ -16,11 +16,50 @@ written in Rust with GTK 4 and libadwaita.
 ![GTK 4](https://img.shields.io/badge/GTK-4.14+-4A86CF?logo=gtk&logoColor=white)
 [![License: MIT](https://img.shields.io/badge/license-MIT-3DA639)](LICENSE)
 
-[Features](#features) · [Compatibility](#compatibility) · [Install](#install) · [Usage](#usage) · [FAQ](#faq) · [Development](#development)
+[Before and after](#before-and-after) · [Features](#features) · [Compatibility](#compatibility) · [Install](#install) · [Usage](#usage) · [FAQ](#faq) · [Development](#development)
 
 <img src="docs/screenshots/home.png" width="820" alt="Home page with quick settings, brightness, volume, storage and memory">
 
 </div>
+
+## Before and after
+
+XFCE is fast and stable, but its settings are spread over many small windows, each with its own look. Wi-Fi is in one
+place, Bluetooth in another, sound in a third. Xettings brings them together.
+
+| Before: XFCE's settings | After: Xettings |
+|:-:|:-:|
+| <img src="docs/screenshots/before.png" alt="XFCE's settings window: a grid of icons, each opening another program"> | <img src="docs/screenshots/after.png" alt="Xettings: one window with a sidebar, search, quick settings, storage and memory"> |
+| **The old top bar icons** | **The new ones, each with its own menu** |
+| <img src="docs/screenshots/bar-before.png" alt="Top bar with XFCE's own icons"> | <img src="docs/screenshots/bar-after.png" alt="Top bar with the Xettings icons and the battery level"> |
+
+Same computer, same theme. The network and sound devices on the right are made up; the desktop on the left has none.
+
+### What moves where
+
+| You used to open | Now it is in |
+|---|---|
+| Network icon (`nm-applet`) | **Wi-Fi**, and its top bar menu |
+| Bluetooth Manager (Blueman) | **Bluetooth**, with file sharing and history |
+| Volume Control (`pavucontrol`) | **Sound**, with a volume for each app |
+| Power Manager | **Power and battery**, with a 24-hour graph |
+| Appearance, Desktop and login screen settings | **Appearance**, all on one page |
+| Display | **Display**: drag your screens into place |
+| Keyboard, Mouse and Touchpad | **Keyboard**, **Mouse and touchpad** |
+| Time and Date, Users and Groups, Session and Startup | **Time and region**, **Users and groups**, **Session and startup** |
+| Clipboard manager | <kbd>Super</kbd>+<kbd>V</kbd> |
+| A terminal, to share your Wi-Fi | **Hotspot**: one switch and a QR code |
+
+### Try it without risk
+
+- **Nothing is removed.** XFCE's own settings stay installed and keep working, so you can use either.
+- **The top bar is your choice.** The new icons are a separate step, and `./panel-icons.sh --undo` brings the old ones back.
+- **One command to leave.** `./uninstall.sh` removes the app and restores your bar.
+- **Free and open.** MIT license, no account, no ads, no tracking.
+
+A few things still open XFCE's own windows, such as notifications, default apps, panel and window manager settings.
+
+**Ready?** [Install it](#install) with one download and a few commands.
 
 ## Features
 
@@ -34,6 +73,11 @@ written in Rust with GTK 4 and libadwaita.
 | <img src="docs/icons/display.svg" width="36" alt=""> | **Display** | Several screens by drag and drop, resolution, refresh rate, rotation, size, night light |
 | <img src="docs/icons/sound.svg" width="36" alt=""> | **Sound** | Choose speakers and microphone, set the volume of each app |
 | <img src="docs/icons/power.svg" width="36" alt=""> | **Power and battery** | 24-hour battery graph, battery health, power modes, sleep times, automatic power saver at 20% |
+| <img src="docs/icons/keyboard.svg" width="36" alt=""> | **Keyboard** | Add languages, choose the keys that switch between them, show the language in the top bar, key repeat, change and add shortcuts |
+| <img src="docs/icons/mouse.svg" width="36" alt=""> | **Mouse and touchpad** | Speed, scrolling direction, tapping, left-handed, turn the touchpad off while typing or while a mouse is connected |
+| <img src="docs/icons/region.svg" width="36" alt=""> | **Time and region** | Automatic or manual time, time zone, clock format, system language, date and number formats |
+| <img src="docs/icons/users.svg" width="36" alt=""> | **Users and groups** | Your picture, name and password, add and remove people, administrators, groups |
+| <img src="docs/icons/startup.svg" width="36" alt=""> | **Session and startup** | Choose what starts at login, saved session, how long starting took, lock, sleep, restart, shut down |
 | <img src="docs/icons/apps.svg" width="36" alt=""> | **Apps** | Search, open and uninstall. Shows what else would be removed, and refuses what the desktop needs |
 | <img src="docs/icons/storage.svg" width="36" alt=""> | **Storage** | See what fills the disk, clean up, find large files, open and eject USB drives |
 | <img src="docs/icons/system.svg" width="36" alt=""> | **System** | Updates, firmware, computer details, links to other settings |
@@ -61,6 +105,8 @@ They follow light mode, dark mode and your color.
 | <img src="docs/screenshots/wifi.png" alt="Wi-Fi page"> | <img src="docs/screenshots/bluetooth.png" alt="Bluetooth page"> |
 | **Power and battery** | **Sound** |
 | <img src="docs/screenshots/power.png" alt="Power and battery page"> | <img src="docs/screenshots/sound.png" alt="Sound page"> |
+| **Keyboard** | **Mouse and touchpad** |
+| <img src="docs/screenshots/keyboard.png" alt="Keyboard page"> | <img src="docs/screenshots/mouse.png" alt="Mouse and touchpad page"> |
 
 The networks and devices in these pictures are made up.
 
@@ -102,6 +148,7 @@ Tested on one computer so far, a Framework Laptop 13 (AMD). Reports from other c
 | BlueZ and `bluez-obexd` | Bluetooth and file transfers |
 | PipeWire with WirePlumber | Sound |
 | `xfce4-genmon-plugin` | Top bar icons |
+| `xfce4-xkb-plugin` | The language in the top bar |
 | `xfce4-power-manager`, `power-profiles-daemon` | Power settings and power modes |
 | Orchis theme (`orchis-gtk-theme`) | Appearance. On Kali, the Kali themes are used when Orchis is missing |
 | `redshift`, `xdotool`, `xclip` | Night light, clipboard history |
@@ -195,7 +242,7 @@ The program is installed as `~/.local/share/xettings/xettings`. It can also be u
 
 | Command | What it does |
 |---|---|
-| `xettings display` | Opens a page: `home`, `wifi`, `bluetooth`, `hotspot`, `appearance`, `display`, `sound`, `power`, `apps`, `storage`, `system` |
+| `xettings display` | Opens a page: `home`, `wifi`, `bluetooth`, `hotspot`, `appearance`, `display`, `sound`, `power`, `keyboard`, `mouse`, `region`, `users`, `startup`, `apps`, `storage`, `system` |
 | `xettings --menu wifi` | Opens a menu: `wifi`, `bluetooth`, `hotspot`, `sound`, `battery`, `clipboard` |
 | `xettings --look dark teal` | Changes the look: `light`, `dark` or `auto`, and a color if you like |
 | `xettings --volume up` | `up`, `down`, `mute`, `mic` |
@@ -207,7 +254,8 @@ The program is installed as `~/.local/share/xettings/xettings`. It can also be u
 - Clipboard history stays in memory until you log out. Only texts you pin are saved. What a password manager marks as private is skipped.
 - The hotspot switch works without a password for the person at the computer. A small helper with administrator rights
   makes this possible, and all it can do is add or remove the hotspot's Wi-Fi interface. See [`system/`](system).
-- Removing apps, cleaning packages and changing the login screen ask for your password.
+- Removing apps, cleaning packages, and changing users, the system language or the login screen ask for your password.
+- Passwords you type on the Users page go straight to the system tool that changes them. They are never saved or shown in a command line.
 
 <details>
 <summary><b>Where it keeps data</b></summary>
@@ -281,7 +329,14 @@ cargo test                             # quick checks
 
 </details>
 
-Bug reports and ideas are welcome. Please include your system, your XFCE version and what you did.
+## Help it grow
+
+Xettings is young, and has been tested on one computer. You can make a real difference:
+
+- ⭐ **Star it**, so other XFCE users can find it.
+- 🖥️ **Try it on your computer** and [say how it went](https://github.com/AmirMohammedi/xettings/issues), good or bad. Debian and Xubuntu reports help the most.
+- 🐞 **Report a bug.** Please include your system, your XFCE version and what you did.
+- 💡 **Suggest an idea**, or send a pull request.
 
 ## License
 

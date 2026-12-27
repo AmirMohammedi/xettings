@@ -1,9 +1,9 @@
 [Desktop Entry]
 Type=Application
 Name=Settings
-Comment=Wi-Fi, Bluetooth, hotspot, display, sound, power and updates
+Comment=Wi-Fi, Bluetooth, hotspot, display, sound, power, keyboard, users and updates
 Exec=@APP@
 Icon=preferences-system
 Categories=Settings;
-Keywords=wifi;bluetooth;hotspot;display;screen;brightness;night light;sound;volume;power;battery;update;firmware;
+Keywords=wifi;bluetooth;hotspot;display;screen;brightness;night light;sound;volume;power;battery;update;firmware;keyboard;language;layout;shortcut;mouse;touchpad;time;date;clock;region;users;password;groups;startup;autostart;
 StartupNotify=true

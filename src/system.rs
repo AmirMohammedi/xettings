@@ -109,8 +109,6 @@ impl SystemPage {
         let g = base.group("More settings", "");
         let flow = ui::grid(2, 2);
         for (title, tip, icon, program) in [
-            ("Mouse and touchpad", "Speed, tapping, scrolling", "input-mouse-symbolic", "xfce4-mouse-settings"),
-            ("Keyboard", "Shortcuts and languages", "input-keyboard-symbolic", "xfce4-keyboard-settings"),
             ("Printers", "Add and manage printers", "printer-symbolic", "system-config-printer"),
             ("Appearance", "Theme, icons and fonts", "preferences-desktop-appearance-symbolic", "xfce4-appearance-settings"),
             ("Wallpaper", "Desktop background and icons", "preferences-desktop-wallpaper-symbolic", "xfdesktop-settings"),

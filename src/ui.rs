@@ -19,6 +19,9 @@ const CSS: &str = "
 .badge.home { background: #5e6573; }      .badge.system { background: #5e6573; }
 .badge.appearance { background: #a8479b; }
 .badge.apps { background: #b8467f; }      .badge.storage { background: #1f8a99; }
+.badge.keyboard { background: #6a5acd; }  .badge.mouse { background: #2b7f9e; }
+.badge.region { background: #a86a14; }    .badge.users { background: #3d6fb4; }
+.badge.startup { background: #b3473f; }
 .badge.off { background: alpha(currentColor, .14); color: alpha(currentColor, .75); }
 
 .side-row { border-radius: 10px; margin: 1px 0; padding: 0 4px; }

@@ -11,11 +11,14 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
-pub const PAGES: [(&str, &str, &str); 11] = [
+pub const PAGES: [(&str, &str, &str); 16] = [
     ("home", "Home", "go-home-symbolic"), ("wifi", "Wi-Fi", "network-wireless-symbolic"), ("bluetooth", "Bluetooth", "bluetooth-symbolic"),
     ("hotspot", "Hotspot", "network-wireless-hotspot-symbolic"), ("appearance", "Appearance", "applications-graphics-symbolic"),
     ("display", "Display", "video-display-symbolic"),
     ("sound", "Sound", "audio-volume-high-symbolic"), ("power", "Power and battery", "battery-symbolic"),
+    ("keyboard", "Keyboard", "input-keyboard-symbolic"), ("mouse", "Mouse and touchpad", "input-mouse-symbolic"),
+    ("region", "Time and region", "preferences-system-time-symbolic"), ("users", "Users and groups", "system-users-symbolic"),
+    ("startup", "Session and startup", "system-run-symbolic"),
     ("apps", "Apps", "view-app-grid-symbolic"), ("storage", "Storage", "drive-harddisk-symbolic"), ("system", "System", "computer-symbolic")];
 
 type Finds = Vec<(String, gtk::Widget)>;
@@ -162,6 +165,11 @@ impl SettingsWindow {
             "apps" => made(crate::apps::AppsPage::new(h)),
             "storage" => made(crate::storage::StoragePage::new(h)),
             "power" => made(crate::power::PowerPage::new(h)),
+            "keyboard" => made(crate::keyboard::KeyboardPage::new(h)),
+            "mouse" => made(crate::mouse::MousePage::new(h)),
+            "region" => made(crate::region::RegionPage::new(h)),
+            "users" => made(crate::users::UsersPage::new(h)),
+            "startup" => made(crate::startup::StartupPage::new(h)),
             _ => made(crate::system::SystemPage::new(h)),
         };
         self.stack.add_named(&page, Some(name));

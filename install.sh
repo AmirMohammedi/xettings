@@ -9,7 +9,7 @@ menu=$HOME/.local/share/applications
 # System part: only when something is missing or changed.
 helper=/usr/local/libexec/hotspot-interface
 policy=/usr/share/polkit-1/actions/local.hotspot-interface.policy
-pkgs=(libgtk-4-1 libadwaita-1-0 xfce4-genmon-plugin redshift bluez bluez-obexd xdotool xclip x11-utils curl network-manager dnsmasq-base iw pkexec)
+pkgs=(libgtk-4-1 libadwaita-1-0 xfce4-genmon-plugin xfce4-xkb-plugin redshift bluez bluez-obexd xdotool xclip x11-utils curl network-manager dnsmasq-base iw pkexec)
 if ! dpkg -s "${pkgs[@]}" >/dev/null 2>&1; then sudo apt-get install -y "${pkgs[@]}"; fi
 cmp -s system/hotspot-interface "$helper" || sudo install -D -o root -g root -m 755 system/hotspot-interface "$helper"
 cmp -s system/local.hotspot-interface.policy "$policy" || sudo install -D -o root -g root -m 644 system/local.hotspot-interface.policy "$policy"

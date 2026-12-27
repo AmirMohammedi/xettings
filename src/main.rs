@@ -1,6 +1,6 @@
 //! Settings for XFCE, and the menus of its top bar.
 //!
-//! xettings [home|wifi|bluetooth|hotspot|appearance|display|sound|power|apps|storage|system]
+//! xettings [home|wifi|bluetooth|hotspot|appearance|display|sound|power|keyboard|mouse|region|users|startup|apps|storage|system]
 //! xettings --menu wifi|bluetooth|hotspot|sound|battery|clipboard   a menu of the top bar, or Win+V
 //! xettings --wifi-menu --ready     starts the program without showing anything
 //! xettings --volume up|down|mute|mic, --media play|next|previous|stop   for the keyboard
@@ -19,14 +19,19 @@ mod display;
 mod fade;
 mod home;
 mod hotspot;
+mod keyboard;
 mod menu;
+mod mouse;
 mod power;
+mod region;
 mod sound;
+mod startup;
 mod storage;
 mod sys;
 mod system;
 mod theme;
 mod ui;
+mod users;
 mod wifi;
 mod window;
 #[cfg(test)]
