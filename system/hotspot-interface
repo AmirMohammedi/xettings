@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+case "${1:-}" in
+  add)
+    iw dev ap0 info >/dev/null 2>&1 && exit 0
+    w=$(iw dev | awk '$1=="Interface"{i=$2} $1=="type"&&$2=="managed"{print i; exit}')
+    [ -n "$w" ] || { echo "No Wi-Fi card found" >&2; exit 1; }
+    mac=$(cat "/sys/class/net/$w/address")
+    mac=$(printf '%02x:%s' $(( 0x${mac%%:*} ^ 0x02 )) "${mac#*:}")
+    iw dev "$w" interface add ap0 type __ap addr "$mac" ;;
+  del)
+    if iw dev ap0 info >/dev/null 2>&1; then iw dev ap0 del; fi ;;
+  *) echo "usage: hotspot-interface add|del" >&2; exit 2 ;;
+esac

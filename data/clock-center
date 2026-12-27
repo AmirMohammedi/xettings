@@ -1,0 +1,27 @@
+#!/bin/bash
+# An invisible item left of the clock, as wide as everything right of the clock minus the menu button,
+# so that the clock stays in the exact middle of the top bar when icons come and go.
+export LC_ALL=C
+run=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/xettings; mkdir -p "$run"
+last=0 pad=0; read -r last pad 2>/dev/null < "$run/spacer"
+best=0
+for w in $(xdotool search --onlyvisible --class xfce4-panel 2>/dev/null); do   # the widest panel is the top bar
+  t=$(xwininfo -id "$w" -tree 2>/dev/null)
+  read -r wide n < <(awk '/^     0x/ && match($0, /[0-9]+x[0-9]+\+-?[0-9]+/) { split(substr($0, RSTART, RLENGTH), a, /[x+]/); print a[1], a[3] }' <<< "$t" |
+    awk -v W="$(xwininfo -id "$w" | awk '/Width:/{print $2}')" 'BEGIN { r = W; own = -1 } $2 > W/2 && $2 < r { r = $2 } $2 < W/2 && $1 > 1 && own < 0 { own = $2; size = $1 }
+      END { print W, (own < 0 ? "-" : W - r - own "," size) }')
+  if [ "${wide:-0}" -gt "$best" ]; then best=$wide got=$n; fi
+done
+if [[ ${got:-} == *,* ]]; then
+  need=${got%,*} size=${got#*,}
+  [ "$last" -gt 0 ] && pad=$((size - last))        # what the panel adds around the picture
+  if [ "$pad" -lt 0 ] || [ "$pad" -gt 40 ]; then pad=0; fi
+  last=$((need - pad)); [ "$last" -ge 1 ] || last=1
+  [ "$last" -le $((best / 3)) ] || last=$((best / 3))
+else
+  last=1
+fi
+echo "$last $pad" > "$run/spacer"
+f=$run/spacer-$last.svg
+[ -e "$f" ] || { rm -f "$run"/spacer-*.svg; echo "<svg xmlns='http://www.w3.org/2000/svg' width='$last' height='1'/>" > "$f"; }
+echo "<img>$f</img>"

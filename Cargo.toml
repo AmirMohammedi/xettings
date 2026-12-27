@@ -1,0 +1,24 @@
+[package]
+name = "xettings"
+version = "2.0.0"
+edition = "2021"
+description = "A modern settings app and top bar menus for XFCE"
+rust-version = "1.92"
+license = "MIT"
+authors = ["Amir Elcharif Mohammedi"]
+repository = "https://github.com/amirmohammedi/xettings"
+
+[dependencies]
+gtk = { package = "gtk4", version = "0.11", features = ["v4_14"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_7"] }
+gdkx11 = { package = "gdk4-x11", version = "0.11" }
+pangocairo = "0.22"
+serde_json = "1"
+regex-lite = "0.1"
+qrcode = { version = "0.14", default-features = false }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+panic = "unwind"

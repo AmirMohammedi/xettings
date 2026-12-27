@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Hotspot
+Comment=Share this laptop's internet over Wi-Fi
+Exec=@APP@ hotspot
+Icon=network-wireless-hotspot
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=hotspot;wifi;share;internet;
+StartupWMClass=io.github.amirmohammedi.Xettings

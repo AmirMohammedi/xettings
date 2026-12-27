@@ -1,0 +1,207 @@
+//! System: updates, details, and links to XFCE's own settings.
+use crate::core::*;
+use crate::sys::{self, Disk, Res};
+use crate::ui::{self, Stat};
+use adw::prelude::*;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+/// What stays the same until a restart.
+#[derive(Clone)]
+struct Fixed {
+    model: String,
+    os: String,
+    details: [String; 4],
+}
+
+pub struct State {
+    fixed: Fixed,
+    mem: (f64, f64),
+    disk: Disk,
+    updates: usize,
+    ticks: Vec<f64>,
+    up: f64,
+}
+
+pub struct SystemPage {
+    base: Base,
+    model: gtk::Label,
+    os: gtk::Label,
+    cpu: Stat,
+    mem: Stat,
+    disk: Stat,
+    updates: adw::ActionRow,
+    firmware: adw::ActionRow,
+    check: gtk::Button,
+    details: [adw::ActionRow; 4],
+    found: Cell<bool>,
+    ticks: RefCell<Vec<f64>>,
+    fixed: RefCell<Option<Fixed>>,
+}
+
+impl Page for SystemPage {
+    type State = State;
+    fn base(&self) -> &Base {
+        &self.base
+    }
+    fn reader(&self) -> Box<dyn FnOnce() -> Res<State> + Send> {
+        let known = self.fixed.borrow().clone();
+        Box::new(move || Ok(State {
+            fixed: known.unwrap_or_else(|| Fixed {
+                model: sys::model(), os: sys::os_name(),
+                details: [sys::processor(), sys::graphics(), sys::read("/proc/sys/kernel/osrelease"), sys::read("/sys/class/dmi/id/bios_version")] }),
+            mem: sys::memory(), disk: sys::disk(), updates: sys::updates_ready(), ticks: sys::cpu_ticks(), up: sys::uptime_hours() }))
+    }
+
+    fn show(self: &Rc<Self>, s: State) {
+        self.model.set_label(if s.fixed.model.is_empty() { "This computer" } else { &s.fixed.model });
+        self.os.set_label(&format!("{} · on for {}", s.fixed.os, sys::nice_hours(s.up)));
+        for (r, v) in self.details.iter().zip(&s.fixed.details) {
+            r.set_subtitle(if v.is_empty() { "Unknown" } else { v });
+        }
+        self.fixed.replace(Some(s.fixed));
+        let threads = format!("{} threads", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1));
+        let old = self.ticks.replace(s.ticks.clone());
+        let d: Vec<f64> = s.ticks.iter().zip(&old).map(|(a, b)| a - b).collect();
+        let sum: f64 = d.iter().sum();
+        if d.len() > 4 && sum > 0.0 {
+            let busy = 100.0 * (1.0 - (d[3] + d[4]) / sum);
+            self.cpu.update(&format!("{busy:.0}%"), &threads, busy, false);
+        } else {
+            self.cpu.update("…", &threads, 0.0, false);
+        }
+        crate::home::show_storage(&self.mem, &self.disk, s.mem, &s.disk);
+        self.updates.set_subtitle(&if s.updates > 0 { format!("{} updates ready", s.updates) } else { "No updates in the last check. Press Update to check again.".into() });
+    }
+}
+
+impl SystemPage {
+    pub fn new(host: &Rc<Host>) -> Rc<Self> {
+        let base = Base::new(host);
+        let (model, os) = (ui::label("", &["big-title"]), ui::label("", &["dim-label"]));
+        model.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        model.set_wrap(true);
+        let icon = ui::badge("computer-symbolic", "system", false);
+        icon.set_pixel_size(ui::px(32.0));
+        hero(&base.group("", ""), &[icon.upcast_ref(), words(&[&model, &os]).upcast_ref()], false, 18.0);
+        let flow = ui::grid(2, 3);
+        let [cpu, mem, disk] = [("Processor", "applications-system-symbolic"), ("Memory", "computer-symbolic"), ("Storage", "drive-harddisk-symbolic")]
+            .map(|(n, i)| {
+                let s = Stat::new(n, i).plain();
+                ui::put(&flow, &s.root);
+                s
+            });
+        base.group("", "").add(&flow);
+
+        let g = base.group("Updates", "");
+        let updates = row("System updates", "Your system and apps");
+        updates.add_prefix(&ui::badge("software-update-available-symbolic", "wifi", true));
+        let update = ui::text_button("Update");
+        updates.add_suffix(&update);
+        g.add(&updates);
+        let firmware = row("Firmware updates", "BIOS and device firmware");
+        firmware.add_prefix(&ui::badge("computer-symbolic", "hotspot", true));
+        let check = ui::text_button("Check");
+        firmware.add_suffix(&check);
+        firmware.set_visible(sys::has("fwupdmgr"));
+        g.add(&firmware);
+
+        let g = base.group("More settings", "");
+        let flow = ui::grid(2, 2);
+        for (title, tip, icon, program) in [
+            ("Mouse and touchpad", "Speed, tapping, scrolling", "input-mouse-symbolic", "xfce4-mouse-settings"),
+            ("Keyboard", "Shortcuts and languages", "input-keyboard-symbolic", "xfce4-keyboard-settings"),
+            ("Printers", "Add and manage printers", "printer-symbolic", "system-config-printer"),
+            ("Appearance", "Theme, icons and fonts", "preferences-desktop-appearance-symbolic", "xfce4-appearance-settings"),
+            ("Wallpaper", "Desktop background and icons", "preferences-desktop-wallpaper-symbolic", "xfdesktop-settings"),
+            ("Notifications", "Where and how they show", "preferences-system-notifications-symbolic", "xfce4-notifyd-config"),
+            ("Default apps", "Which app opens which file", "preferences-desktop-default-applications-symbolic", "xfce4-mime-settings"),
+            ("All other settings", "XFCE's settings window", "preferences-system-symbolic", "xfce4-settings-manager"),
+        ] {
+            if sys::has(program) {
+                let card = ui::link_card(title, icon, tip);
+                let h = host.clone();
+                card.connect_clicked(move |_| h.launch(&[program]));
+                ui::put(&flow, &card);
+                base.find(title, &card);
+            }
+        }
+        g.add(&flow);
+        let g = base.group("Details", "");
+        let details = ["Processor", "Graphics", "Kernel", "BIOS version"].map(|t| info_row(&g, t));
+        let g = base.group("About", "");
+        let about = row(concat!("Xettings ", env!("CARGO_PKG_VERSION")), "Made by Amir Elcharif Mohammedi · MIT license");
+        about.add_prefix(&ui::badge("help-about-symbolic", "system", true));
+        let site = ui::text_button("GitHub");
+        about.add_suffix(&site);
+        g.add(&about);
+        base.find("About Xettings", &about);
+        let h = host.clone();
+        site.connect_clicked(move |_| h.launch(&["xdg-open", env!("CARGO_PKG_REPOSITORY")]));
+        let news = row("App updates", "Asks GitHub for a newer version");
+        news.add_prefix(&ui::badge("software-update-available-symbolic", "wifi", true));
+        let look = ui::text_button("Check");
+        news.add_suffix(&look);
+        g.add(&news);
+        let (h, ready, busy) = (host.clone(), Rc::new(Cell::new(false)), Rc::new(Cell::new(false)));
+        look.connect_clicked(move |b| {
+            if ready.get() {   // the page says what is new, and has the download
+                return h.launch(&["xdg-open", concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest")]);
+            }
+            // Not switched off meanwhile: GTK would then ignore the next click until the mouse moves.
+            if busy.replace(true) { return }
+            news.set_subtitle("Checking…");
+            let (b, news, ready, busy) = (b.clone(), news.clone(), ready.clone(), busy.clone());
+            in_thread(sys::app_update, move |r| {
+                busy.set(false);
+                ready.set(matches!(r, Ok(Some(_))));
+                b.set_label(if ready.get() { "Download" } else { "Check" });
+                news.set_subtitle(&match r {
+                    Ok(Some(v)) => format!("Version {v} is available"),
+                    Ok(None) => "You have the newest version".into(),
+                    Err(e) => e,
+                });
+            });
+        });
+        let me = Rc::new(SystemPage { base, model, os, cpu, mem, disk, updates, firmware, check, details, found: Cell::new(false),
+                                      ticks: RefCell::default(), fixed: RefCell::default() });
+        let p = me.clone();
+        update.connect_clicked(move |_| p.terminal("sudo apt update && sudo apt full-upgrade"));
+        let p = me.clone();
+        me.check.connect_clicked(move |_| p.on_check());
+        me.every(3);
+        me
+    }
+
+    fn terminal(&self, command: &str) {
+        if let Err(e) = sys::terminal(command) { self.base.host.toast(&e) }
+    }
+
+    fn on_check(self: &Rc<Self>) {
+        if self.found.get() {
+            return self.terminal("fwupdmgr update"); // the person reads what changes and confirms there
+        }
+        self.check.set_sensitive(false);
+        self.firmware.set_subtitle("Checking…");
+        let me = self.clone();
+        in_thread(sys::firmware_check, move |r| {
+            me.check.set_sensitive(true);
+            let (names, unplugged, error) = match r {
+                Ok((n, u)) => (n, u, None),
+                Err(e) => (vec![], false, Some(e)),
+            };
+            me.found.set(!names.is_empty());
+            me.check.set_label(if names.is_empty() { "Check" } else { "Install" });
+            let mut text = match error {
+                Some(e) => e,
+                None if names.is_empty() => "Everything is up to date".into(),
+                None => format!("Available: {}", names.join(", ")),
+            };
+            if unplugged {
+                // fwupd hides these updates on battery.
+                text += if names.is_empty() { ". Plug in the charger and check again to include the BIOS." } else { ". Plug in the charger before installing." };
+            }
+            me.firmware.set_subtitle(&text);
+        });
+    }
+}

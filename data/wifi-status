@@ -1,0 +1,27 @@
+#!/bin/bash
+# Prints the network icon for the top bar (XFCE's "Generic Monitor" plugin).
+export LC_ALL=C.UTF-8
+app="$HOME/.local/share/xettings/xettings"
+esc() { local s=${1//&/&amp;}; s=${s//</&lt;}; printf '%s' "${s//>/&gt;}"; }
+icon=network-wireless-offline-symbolic text="Not connected"
+wired='' wifi='' vpn=''
+while IFS=: read -r type dev name; do
+  case $type in
+    802-3-ethernet) wired=$name ;;
+    802-11-wireless) [ "$dev" = ap0 ] || wifi=$name ;;
+    vpn|wireguard) vpn=$name ;;
+  esac
+done < <(nmcli -t -f TYPE,DEVICE,NAME con show --active 2>/dev/null)
+if [ -n "$wifi" ]; then
+  signal=$(nmcli -t -f IN-USE,SIGNAL dev wifi list --rescan no 2>/dev/null | sed -n 's/^\*://p' | head -1)
+  signal=${signal:-0}
+  if [ "$signal" -ge 75 ]; then level=excellent; elif [ "$signal" -ge 50 ]; then level=good
+  elif [ "$signal" -ge 25 ]; then level=ok; else level=weak; fi
+  icon=network-wireless-signal-$level-symbolic text="${wifi//\\/} · signal $signal%"
+elif [ -n "$wired" ]; then
+  icon=network-wired-symbolic text="Wired connection"
+elif [ "$(nmcli radio wifi 2>/dev/null)" = disabled ]; then
+  icon=network-wireless-disabled-symbolic text="Wi-Fi is off"
+fi
+[ -z "$vpn" ] || text+=" · VPN: ${vpn//\\/}"
+printf '<icon>%s</icon><iconclick>%s --wifi-menu</iconclick><tool>%s</tool>\n' "$icon" "$app" "$(esc "$text")"
