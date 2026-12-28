@@ -414,6 +414,13 @@ pub fn history_runs(mut points: Vec<Point>) -> Vec<Vec<Point>> {
 pub const PM: &str = "xfce4-power-manager";
 pub const PMB: &str = "/xfce4-power-manager/";
 
+/// None when UPower doesn't answer.
+pub fn has_lid() -> Option<bool> {
+    let up = "org.freedesktop.UPower";
+    let v = call(gio::BusType::System, up, "/org/freedesktop/UPower", "org.freedesktop.DBus.Properties", "Get", Some(&(up, "LidIsPresent").to_variant())).ok()?;
+    v.child_value(0).as_variant()?.get()
+}
+
 pub fn profile() -> String {
     if has("powerprofilesctl") { try_sh(&["powerprofilesctl", "get"]).trim().to_string() } else { String::new() }
 }
