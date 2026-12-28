@@ -1,12 +1,13 @@
 //! A newer version of the app: the notice under the sidebar, and the window that says what is new.
 use crate::core::in_thread;
 use crate::sys::{self, Res};
-use crate::ui;
+use crate::{ui, update};
 use adw::prelude::*;
 use gtk::{glib, pango};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
+use std::rc::Rc;
 
 const MINE: &str = env!("CARGO_PKG_VERSION");
 const DAY: i64 = 24 * 3600;
@@ -152,23 +153,67 @@ pub fn show(win: &impl IsA<gtk::Widget>) {
     }
     let bar = ui::hbox(8);
     bar.set_halign(gtk::Align::End);
-    bar.add_css_class("news-bar");
-    let (later, get) = (ui::text_button("Later"), ui::text_button("Download"));
+    let here = update::possible();
+    let (later, page, get) = (ui::text_button("Later"), ui::text_button("Open the download page"), ui::text_button(if here { "Install update" } else { "Download" }));
     get.add_css_class("suggested-action");
-    bar.append(&later);
-    bar.append(&get);
+    page.set_visible(false); // the other way, when the update fails
+    let (spin, state) = (adw::Spinner::new(), ui::label("Settings will close and open again. Everything you set up stays.", &["dim-label"]));
+    spin.set_visible(false);
+    state.set_wrap(true);
+    state.set_hexpand(true);
+    let busy = ui::hbox(10);
+    busy.set_visible(here); // there from the start: the window doesn't grow later
+    busy.append(&spin);
+    busy.append(&state);
+    let foot = ui::vbox(8);
+    foot.add_css_class("news-bar");
+    foot.append(&busy);
+    for b in [&later, &page, &get] { bar.append(b) }
+    foot.append(&bar);
     let x = d.clone();
     later.connect_clicked(move |_| { x.close(); });
-    let x = d.clone();
-    get.connect_clicked(move |_| {
+    let open = |x: adw::Dialog| move || {
         let _ = sys::launch(&["xdg-open", concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest")]);
         x.close();
-    });
+    };
+    let o = open(d.clone());
+    page.connect_clicked(move |_| o());
+    if here {
+        let (x, version) = (d.clone(), newest.to_string());
+        // What happens now, and whether it still goes on. Until it is over the window can't be closed.
+        let tell = Rc::new(move |text: &str, on: bool| {
+            for b in [&later, &page] { b.set_sensitive(!on) }
+            x.set_can_close(!on);
+            spin.set_visible(on);
+            page.set_visible(!on);
+            state.set_label(text);
+        });
+        get.connect_clicked(move |b| {
+            let (b, tell, v) = (b.clone(), tell.clone(), version.clone());
+            b.set_sensitive(false);
+            tell("Downloading…", true);
+            let end = { let (b, tell) = (b.clone(), tell.clone()); move |r: Res<()>| if let Err(e) = r {
+                tell(&e, false);
+                b.set_label("Try again");
+                b.set_sensitive(true);
+            } };
+            in_thread(move || update::fetch(&v), move |r| match r {
+                Ok(new) => {
+                    tell("Installing… Settings will open again by itself.", true);
+                    in_thread(move || update::install(&new), end);
+                }
+                Err(e) => end(Err(e)),
+            });
+        });
+    } else {
+        let o = open(d.clone());
+        get.connect_clicked(move |_| o());
+    }
     let view = adw::ToolbarView::new();
     view.add_top_bar(&adw::HeaderBar::new());
     view.set_content(Some(&gtk::ScrolledWindow::builder().child(&all).hscrollbar_policy(gtk::PolicyType::Never)
         .propagate_natural_height(true).max_content_height(ui::px(440.0)).build()));
-    view.add_bottom_bar(&bar);
+    view.add_bottom_bar(&foot);
     d.set_child(Some(&view));
     ui::hand(&view);
     d.present(Some(win));

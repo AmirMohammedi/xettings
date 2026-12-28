@@ -34,6 +34,7 @@ mod sys;
 mod system;
 mod theme;
 mod ui;
+mod update;
 mod users;
 mod wifi;
 mod window;
@@ -45,6 +46,7 @@ use gtk::glib;
 fn main() -> glib::ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(|s| s.as_str()) {
+        Some("--version") => println!(concat!("Xettings ", env!("CARGO_PKG_VERSION"))),
         Some("--volume") => bar::volume_key(args.get(1).map(|a| a.as_str()).unwrap_or("")),
         Some("--media") => bar::media_key(args.get(1).map(|a| a.as_str()).unwrap_or("")),
         Some("--look") => {

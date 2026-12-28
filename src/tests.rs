@@ -357,6 +357,8 @@ fn says_what_is_new() {
     let list = serde_json::json!([r("v2.1.0", "old", false), r("v2.10.0", "b", false), r("v2.3.0", "a", false), r("v3.0.0", "trial", true)]);
     assert_eq!(News::read(&list, "2.2.0").0, [("2.10.0".to_string(), "b".to_string()), ("2.3.0".into(), "a".into())]);
     assert_eq!(News::read(&list, "2.10.0").newest(), None);
+    let sum = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  a.tar.gz";
+    assert!(crate::update::same(b"abc", sum) && !crate::update::same(b"abd", sum) && !crate::update::same(b"abc", "") && !crate::update::same(b"abc", &sum[1..]));
     assert_eq!(News::read(&serde_json::Value::Null, "1.0.0").newest(), None);
     assert_eq!(lines("- **Fast & new:** press `a`\r\n\r\nMore\n**Install or update** (64-bit)\n- hidden"), ["•  <b>Fast &amp; new:</b> press <tt>a</tt>", "More"]);
     assert_eq!(lines("- 2 ** 3 <b>"), ["•  2 ** 3 &lt;b&gt;"]);

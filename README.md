@@ -231,9 +231,11 @@ Both can be taken back with `--undo`.
 
 ### Update
 
-When there is a new version, a notice appears at the bottom of the sidebar. Click it to see what is new and to open the download page.
-**Settings → System → App updates** checks right away. Install it like the first time:
-your settings are kept.
+When there is a new version, a notice appears at the bottom of the sidebar. Click it to see what is new, then **Install update**.
+The app downloads the new version from GitHub, checks the file, installs it and opens again. Your settings are kept, and if anything goes wrong the old version stays.
+**Settings → System → App updates** checks right away.
+
+Version 2.5.0 and older can't do this yet: install the new version like the first time.
 
 If you built it yourself:
 
@@ -266,7 +268,7 @@ The program is installed as `~/.local/share/xettings/xettings`. It can also be u
 
 ## Privacy and safety
 
-- No account, no tracking. The app itself goes online for updates only. Once a day, when you open Settings, it asks GitHub for new versions of the app; nothing about you is sent, and you can turn it off in **System → Look for new versions**. Firmware is checked by `fwupd` when you press the button.
+- No account, no tracking. The app itself goes online for updates only. Once a day, when you open Settings, it asks GitHub for new versions of the app; nothing about you is sent, and you can turn it off in **System → Look for new versions**. A new version is only downloaded when you press **Install update**. Firmware is checked by `fwupd` when you press the button.
 - Clipboard history stays in memory until you log out. Only texts you pin are saved. What a password manager marks as private is skipped.
 - The hotspot switch works without a password for the person at the computer. A small helper with administrator rights
   makes this possible, and all it can do is add or remove the hotspot's Wi-Fi interface. See [`system/`](system).
@@ -324,7 +326,7 @@ cargo test                             # quick checks
 |---|---|
 | `src/app.rs`, `window.rs`, `menu.rs` | Background program, Settings window, top bar menus |
 | `src/leave.rs` | The power menu |
-| `src/news.rs` | The notice about a new version |
+| `src/news.rs`, `update.rs` | The notice about a new version, and installing it |
 | `src/bar.rs` | Top bar icons, volume and media keys |
 | `src/wifi.rs`, `bluetooth.rs`, `display.rs`, … | One file for each page |
 | `src/theme.rs`, `fade.rs` | Changing the look of the desktop |
