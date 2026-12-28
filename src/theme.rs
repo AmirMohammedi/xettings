@@ -237,8 +237,9 @@ pub fn set_font(mono: bool, family: &str, size: i32) -> Res<()> {
         xf_set("xsettings", "/Gtk/FontName", "string", &plain)?;
         let bold = format!("{family} Bold {size}");
         xf_set("xfwm4", "/general/title_font", "string", &bold)?;
-        if xf_get("xfce4-panel", "/plugins/plugin-19/digital-time-font").is_some() {
-            xf_set("xfce4-panel", "/plugins/plugin-19/digital-time-font", "string", &bold)?;
+        // Clocks in the top bar that have a font of their own.
+        for (key, _) in xf_all("xfce4-panel").iter().filter(|x| x.0.starts_with("/plugins/") && x.0.ends_with("/digital-time-font")) {
+            xf_set("xfce4-panel", key, "string", &bold)?;
         }
     }
     let look = saved();

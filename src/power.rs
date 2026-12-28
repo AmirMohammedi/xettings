@@ -6,6 +6,7 @@ use adw::prelude::*;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+const PLUGGED: &str = "When plugged in";
 const PROFILES: [&str; 3] = ["power-saver", "balanced", "performance"];
 const OFF: [(i64, &str); 7] = [(0, "Never"), (2, "2 minutes"), (5, "5 minutes"), (10, "10 minutes"), (15, "15 minutes"), (30, "30 minutes"), (60, "1 hour")];
 /// What closing the lid does, with the numbers of XFCE's power manager.
@@ -49,6 +50,7 @@ pub struct State {
     battery: Option<Battery>,
     history: Vec<Vec<Point>>,
     profile: String,
+    lid: bool,
     lock: bool,
     saver: bool,
     sources: [Source; 2],
@@ -56,6 +58,7 @@ pub struct State {
 }
 
 struct Rowset {
+    group: adw::PreferencesGroup,
     profile: Combo,
     off: Combo,
     sleep: Combo,
@@ -70,7 +73,9 @@ pub struct PowerPage {
     ring: ui::Ring,
     graph: adw::PreferencesGroup,
     chart: ui::LineChart,
+    modes: adw::PreferencesGroup,
     mode: ui::Choice,
+    auto: adw::PreferencesGroup,
     sources: [Rowset; 2],
     lock: Toggle,
     saver: Toggle,
@@ -100,7 +105,7 @@ impl Page for PowerPage {
                 Source { profile: xf_get(PM, &key(&format!("profile-on-{src}"))).and_then(|p| PROFILES.iter().position(|x| *x == p)),
                          off: num(format!("dpms-on-{src}-off"), off), sleep: num(format!("inactivity-on-{src}"), 0), lid: num(format!("lid-action-on-{src}"), 3) }
             };
-            Ok(State { saver: sys::prefs().saver, history: if battery.is_some() { sys::battery_history() } else { vec![] }, battery, profile: sys::profile(),
+            Ok(State { lid: sys::has_lid().unwrap_or(battery.is_some()), saver: sys::prefs().saver, history: if battery.is_some() { sys::battery_history() } else { vec![] }, battery, profile: sys::profile(),
                        lock: xf_get(PM, &key("lock-screen-suspend-hibernate")).as_deref() == Some("true"),
                        sources: [source("ac", 15), source("battery", 10)],
                        away: sys::has(XS).then(|| Away::read(|k| xf_get(XS, k))) })
@@ -122,11 +127,21 @@ impl Page for PowerPage {
         }
         let modes = !s.profile.is_empty();
         self.mode.root.set_sensitive(modes);
+        self.modes.set_description((!modes).then_some("Needs power-profiles-daemon, which isn't installed or doesn't work here"));
+        // A computer without a battery is always plugged in.
+        let battery = s.battery.is_some();
+        self.auto.set_visible(modes || battery);
+        self.saver.row.set_visible(battery);
+        let [plugged, unplugged] = &self.sources;
+        plugged.group.set_title(if battery { PLUGGED } else { "Screen and sleep" });
+        unplugged.group.set_visible(battery);
+        unplugged.profile.row.set_visible(battery);
         self.mode.select(&s.profile);
         for (r, x) in self.sources.iter().zip(&s.sources) {
             r.profile.row.set_sensitive(modes);
             r.profile.set(x.profile);
             r.off.set(Some(near(&OFF, x.off)));
+            r.lid.row.set_visible(s.lid);
             r.lid.set(LID.iter().position(|l| l.0 == x.lid));
             r.sleep.set(Some(if x.sleep < 15 { 0 } else { near(&SLEEP, x.sleep) }));
         }
@@ -155,14 +170,15 @@ impl PowerPage {
         let mode = ui::Choice::new(&[("power-saver", "battery-symbolic", "Power saver", "Longest battery life"),
                                      ("balanced", "power-profile-balanced-symbolic", "Balanced", "For everyday use"),
                                      ("performance", "power-profile-performance-symbolic", "Performance", "Fastest, uses more power")]);
-        base.group("Power mode", "").add(&mode.root);
+        let modes = base.group("Power mode", "");
+        modes.add(&mode.root);
         base.find("Power mode", &mode.root);
         let auto = base.group("Change the mode by itself", "");
         let names = ["Power saver", "Balanced", "Best performance"];
-        let sources = ["When plugged in", "On battery"].map(|t| (t, Combo::new(&auto, t, "", &names))).map(|(t, profile)| {
+        let sources = [PLUGGED, "On battery"].map(|t| (t, Combo::new(&auto, t, "", &names))).map(|(t, profile)| {
             let g = base.group(t, "");
             Rowset { profile, off: Combo::new(&g, "Turn off the screen after", "", &OFF.map(|x| x.1)), sleep: Combo::new(&g, "Sleep after", "", &SLEEP.map(|x| x.1)),
-                     lid: Combo::new(&g, "When I close the lid", "", &LID.map(|x| x.1)) }
+                     lid: Combo::new(&g, "When I close the lid", "", &LID.map(|x| x.1)), group: g }
         });
         let saver = Toggle::new(&auto, "Power saver at 20%", "Goes back when you plug in");
         let g = base.group("Screensaver", "");
@@ -173,7 +189,7 @@ impl PowerPage {
         let more = base.group("More", "");
         let lock = Toggle::new(&more, "Lock when sleeping", "Ask for your password or finger after waking up");
         base.link(&more, "Advanced power settings", "Lid, power button, low battery", "preferences-system-power-symbolic", "xfce4-power-manager-settings");
-        let me = Rc::new(PowerPage { base, top, left, health, ring, graph, chart, mode, sources, lock, saver, away, start, autolock });
+        let me = Rc::new(PowerPage { base, top, left, health, ring, graph, chart, modes, mode, auto, sources, lock, saver, away, start, autolock });
         let p = me.clone();
         me.mode.connect(move |k| {
             let k = k.to_string();

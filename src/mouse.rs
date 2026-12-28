@@ -192,6 +192,7 @@ impl Part {
 
 pub struct MousePage {
     base: Base,
+    top: adw::PreferencesGroup,
     mouse: Part,
     pad: Part,
     none: adw::PreferencesGroup,
@@ -222,6 +223,7 @@ impl Page for MousePage {
         self.mouse.group.set_visible(!mice.is_empty());
         self.mouse.group.set_description(Some(&mice.iter().map(|m| m.name.as_str()).collect::<Vec<_>>().join(", ")));
         self.none.set_visible(mice.is_empty());
+        self.top.set_visible(!pads.is_empty());
         self.pad.group.set_visible(!pads.is_empty());
         if let Some(p) = pads.first() {
             self.on.set(p.on);
@@ -245,9 +247,9 @@ impl Page for MousePage {
 impl MousePage {
     pub fn new(host: &Rc<Host>) -> Rc<Self> {
         let base = Base::new(host);
-        let g = base.group("", "");
-        let on = Toggle::new(&g, "Touchpad", "").top("input-touchpad-symbolic", "mouse");
-        let alone = Toggle::new(&g, "Turn it off while a mouse is connected", "");
+        let top = base.group("", "");
+        let on = Toggle::new(&top, "Touchpad", "").top("input-touchpad-symbolic", "mouse");
+        let alone = Toggle::new(&top, "Turn it off while a mouse is connected", "");
         let pad = Part::new(&base, "Touchpad", "The page follows your fingers, like on a phone");
         let g = &pad.group;
         let tap = Toggle::new(g, "Tap to click", "Two fingers for a right click, three for a middle click");
@@ -264,7 +266,7 @@ impl MousePage {
         let h = host.clone();
         size.connect_activated(move |_| h.go("appearance"));
         base.find("Natural scrolling", &pad.natural.row);
-        let me = Rc::new(MousePage { base, mouse, pad, none, on, alone, tap, drag, typing, edge, fingers, double, mice: Cell::new(0) });
+        let me = Rc::new(MousePage { base, top, mouse, pad, none, on, alone, tap, drag, typing, edge, fingers, double, mice: Cell::new(0) });
         me.connect();
         me.every(3); // a mouse can come and go
         me

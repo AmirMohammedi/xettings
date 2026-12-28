@@ -117,7 +117,7 @@ impl StoragePage {
             }
             rows.push(r.upcast());
         };
-        add("System and apps", "Kali, its tools and everything installed", "computer-symbolic", (disk.used - mine).max(0.0), None);
+        add("System and apps", &format!("{} and everything installed", sys::os_name()), "computer-symbolic", (disk.used - mine).max(0.0), None);
         for p in s.places.iter().filter(|p| p.size >= 1e6) {
             add(&p.name, if p.path.is_empty() { "Settings and data your apps keep" } else { "" }, &p.icon, p.size, (!p.path.is_empty()).then(|| p.path.clone()));
         }
