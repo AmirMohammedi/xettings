@@ -304,9 +304,9 @@ pub fn newer(found: &str, mine: &str) -> bool {
     matches!((version(found), version(mine)), (Some(f), Some(m)) if f > m)
 }
 
-/// The version on GitHub when it is newer than this one. Asks only when the person presses the button.
-pub fn app_update() -> Res<Option<String>> {
-    let api = env!("CARGO_PKG_REPOSITORY").replace("https://github.com/", "https://api.github.com/repos/") + "/releases/latest";
+/// The app's versions on GitHub, with their notes.
+pub fn app_releases() -> Res<Value> {
+    let api = env!("CARGO_PKG_REPOSITORY").replace("https://github.com/", "https://api.github.com/repos/") + "/releases?per_page=20";
     let o = exec(&["curl", "-sL", "-m", "15", "--proto", "=https", "-w", "\n%{http_code}", &api], None, 20)?;
     let (body, code) = o.out.trim_end().rsplit_once('\n').unwrap_or(("", &o.out));
     match code.trim() {
@@ -315,9 +315,7 @@ pub fn app_update() -> Res<Option<String>> {
         "403" | "429" => return Err("GitHub is busy. Try again in an hour.".into()),
         _ => return Err("Couldn't reach GitHub. Check your internet connection.".into()),
     }
-    let v: Value = serde_json::from_str(body).map_err(|_| "GitHub's answer made no sense".to_string())?;
-    let tag = v["tag_name"].as_str().unwrap_or("").trim_start_matches('v').to_string();
-    Ok(newer(&tag, env!("CARGO_PKG_VERSION")).then_some(tag))
+    serde_json::from_str(body).ok().filter(Value::is_array).ok_or("GitHub's answer made no sense".to_string())
 }
 
 // ------------------------------------------------------ screen brightness ---
@@ -746,15 +744,18 @@ pub struct Prefs {
     pub autooff: i64,
     /// Turn on power saver at 20% battery.
     pub saver: bool,
+    /// Look for a newer version of this app once a day.
+    pub news: bool,
 }
 
 pub fn prefs() -> Prefs {
     let d = load_json(&config("xettings.json"));
-    Prefs { band: d["band"].as_str().unwrap_or("auto").into(), autooff: d["autooff"].as_i64().unwrap_or(0), saver: d["saver"].as_bool().unwrap_or(true) }
+    Prefs { band: d["band"].as_str().unwrap_or("auto").into(), autooff: d["autooff"].as_i64().unwrap_or(0), saver: d["saver"].as_bool().unwrap_or(true),
+            news: d["news"].as_bool().unwrap_or(true) }
 }
 
 pub fn save_prefs(p: &Prefs) -> Res<()> {
-    write_file(&config("xettings.json"), &json!({"band": p.band, "autooff": p.autooff, "saver": p.saver}).to_string())
+    write_file(&config("xettings.json"), &json!({"band": p.band, "autooff": p.autooff, "saver": p.saver, "news": p.news}).to_string())
 }
 
 /// The card uses one channel at a time, so follow the current Wi-Fi if any.

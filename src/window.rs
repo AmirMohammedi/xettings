@@ -83,6 +83,7 @@ impl SettingsWindow {
         let side = adw::ToolbarView::new();
         side.set_content(Some(&gtk::ScrolledWindow::builder().child(&lists).hscrollbar_policy(gtk::PolicyType::Never).build()));
         side.add_top_bar(&adw::HeaderBar::new());
+        side.add_bottom_bar(&crate::news::card(&win));
         let body = adw::ToolbarView::new();
         body.set_content(Some(&toasts));
         body.add_top_bar(&adw::HeaderBar::new());
@@ -195,6 +196,7 @@ impl SettingsWindow {
 
     /// Bring the window up, on Home unless it is open already or a page is asked for.
     pub fn open(self: &Rc<Self>, page: Option<&str>) {
+        crate::news::look();
         match page {
             Some(p) => self.go(p),
             None if !self.host.win.is_visible() => self.go("home"),

@@ -347,3 +347,16 @@ fn knows_what_has_to_wait() {
     assert_eq!(people("root:x:0:0::/root:/bin/bash\na:x:1000:1000::/home/a:/bin/zsh\nb:x:1001:1001::/b:/usr/sbin/nologin\nnobody:x:65534:65534::/:/usr/sbin/nologin"), 1);
     assert_eq!((Way::from_id("restart"), Way::from_id("x")), (Some(Way::Restart), None));
 }
+
+#[test]
+fn says_what_is_new() {
+    use crate::news::*;
+    let r = |tag: &str, body: &str, pre: bool| serde_json::json!({"tag_name": tag, "body": body, "draft": false, "prerelease": pre});
+    let list = serde_json::json!([r("v2.1.0", "old", false), r("v2.10.0", "b", false), r("v2.3.0", "a", false), r("v3.0.0", "trial", true)]);
+    assert_eq!(News::read(&list, "2.2.0").0, [("2.10.0".to_string(), "b".to_string()), ("2.3.0".into(), "a".into())]);
+    assert_eq!(News::read(&list, "2.10.0").newest(), None);
+    assert_eq!(News::read(&serde_json::Value::Null, "1.0.0").newest(), None);
+    assert_eq!(lines("- **Fast & new:** press `a`\r\n\r\nMore\n**Install or update** (64-bit)\n- hidden"), ["•  <b>Fast &amp; new:</b> press <tt>a</tt>", "More"]);
+    assert_eq!(lines("- 2 ** 3 <b>"), ["•  2 ** 3 &lt;b&gt;"]);
+    assert_eq!(lines("**a `b** c`"), ["**a `b** c`"]);
+}

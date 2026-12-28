@@ -1,5 +1,6 @@
 //! System: updates, details, and links to XFCE's own settings.
 use crate::core::*;
+use crate::news;
 use crate::sys::{self, Disk, Res};
 use crate::ui::{self, Stat};
 use adw::prelude::*;
@@ -146,29 +147,35 @@ impl SystemPage {
         base.find("About Xettings", &about);
         let h = host.clone();
         site.connect_clicked(move |_| h.launch(&["xdg-open", env!("CARGO_PKG_REPOSITORY")]));
-        let news = row("App updates", "Asks GitHub for a newer version");
-        news.add_prefix(&ui::badge("software-update-available-symbolic", "wifi", true));
+        let version = row("App updates", "Asks GitHub for a newer version");
+        version.add_prefix(&ui::badge("software-update-available-symbolic", "wifi", true));
         let look = ui::text_button("Check");
-        news.add_suffix(&look);
-        g.add(&news);
+        version.add_suffix(&look);
+        g.add(&version);
+        base.find("App updates", &version);
+        let daily = Toggle::new(&g, "Look for new versions", "Once a day, when you open Settings");
+        daily.set(sys::prefs().news);
+        daily.connect(|on| {
+            in_thread(move || sys::save_prefs(&sys::Prefs { news: on, ..sys::prefs() }), |_| news::look());
+        });
         let (h, ready, busy) = (host.clone(), Rc::new(Cell::new(false)), Rc::new(Cell::new(false)));
         look.connect_clicked(move |b| {
-            if ready.get() {   // the page says what is new, and has the download
-                return h.launch(&["xdg-open", concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest")]);
-            }
+            if ready.get() { return news::show(&h.win) }
             // Not switched off meanwhile: GTK would then ignore the next click until the mouse moves.
             if busy.replace(true) { return }
-            news.set_subtitle("Checking…");
-            let (b, news, ready, busy) = (b.clone(), news.clone(), ready.clone(), busy.clone());
-            in_thread(sys::app_update, move |r| {
+            version.set_subtitle("Checking…");
+            let (b, version, ready, busy) = (b.clone(), version.clone(), ready.clone(), busy.clone());
+            in_thread(news::ask, move |r| {
                 busy.set(false);
-                ready.set(matches!(r, Ok(Some(_))));
-                b.set_label(if ready.get() { "Download" } else { "Check" });
-                news.set_subtitle(&match r {
-                    Ok(Some(v)) => format!("Version {v} is available"),
-                    Ok(None) => "You have the newest version".into(),
-                    Err(e) => e,
+                let new = r.as_ref().ok().and_then(|n| n.newest().map(String::from));
+                ready.set(new.is_some());
+                b.set_label(if new.is_some() { "What's new" } else { "Check" });
+                version.set_subtitle(&match (&r, new) {
+                    (_, Some(v)) => format!("Version {v} is available"),
+                    (Err(e), _) => e.clone(),
+                    _ => "You have the newest version".into(),
                 });
+                if let Ok(n) = r { news::set(n) }
             });
         });
         let me = Rc::new(SystemPage { base, model, os, cpu, mem, disk, updates, firmware, check, details, found: Cell::new(false),

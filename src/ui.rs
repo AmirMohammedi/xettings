@@ -25,6 +25,11 @@ const CSS: &str = "
 .badge.off { background: alpha(currentColor, .14); color: alpha(currentColor, .75); }
 
 .side-row { border-radius: 10px; margin: 1px 0; padding: 0 4px; }
+.news { padding: 10px 12px; border-radius: 14px; font-weight: normal; background: alpha(@accent_bg_color, .20); }
+.news:hover { background: alpha(@accent_bg_color, .32); }
+.news-title { font-weight: 700; }
+.news-page { padding: 6px 24px 18px 24px; }
+.news-bar { padding: 12px 18px; }
 .side-status { font-size: .82em; opacity: .6; }
 .big-title { font-size: 1.55em; font-weight: 800; }
 .page-top { padding-top: 6px; padding-bottom: 6px; }

@@ -24,6 +24,7 @@ mod keyboard;
 mod leave;
 mod menu;
 mod mouse;
+mod news;
 mod power;
 mod region;
 mod sound;
