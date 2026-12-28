@@ -46,6 +46,7 @@ Resources is a separate app, not part of Xettings. On Kali: `sudo apt install re
 | Bluetooth Manager (Blueman) | **Bluetooth**, with file sharing and history |
 | Volume Control (`pavucontrol`) | **Sound**, with a volume for each app |
 | Power Manager | **Power and battery**, with a 24-hour graph |
+| Screensaver preferences | **Power and battery**: on or off, when it starts, and if it locks |
 | Appearance, Desktop and login screen settings | **Appearance**, all on one page |
 | Display | **Display**: drag your screens into place |
 | Keyboard, Mouse and Touchpad | **Keyboard**, **Mouse and touchpad** |
@@ -77,7 +78,7 @@ A few things still open XFCE's own windows, such as notifications, default apps,
 | <img src="docs/icons/appearance.svg" width="36" alt=""> | **Appearance** | Light, dark or automatic mode, 9 colors, wallpapers for the desktop, lock and login screens, fonts, icons |
 | <img src="docs/icons/display.svg" width="36" alt=""> | **Display** | Several screens by drag and drop, resolution, refresh rate, rotation, size, night light |
 | <img src="docs/icons/sound.svg" width="36" alt=""> | **Sound** | Choose speakers and microphone, set the volume of each app |
-| <img src="docs/icons/power.svg" width="36" alt=""> | **Power and battery** | 24-hour battery graph, battery health, power modes, sleep times, automatic power saver at 20% |
+| <img src="docs/icons/power.svg" width="36" alt=""> | **Power and battery** | 24-hour battery graph, battery health, power modes, sleep times, screensaver, automatic power saver at 20% |
 | <img src="docs/icons/keyboard.svg" width="36" alt=""> | **Keyboard** | Add languages, choose the keys that switch between them, show the language in the top bar, key repeat, change and add shortcuts |
 | <img src="docs/icons/mouse.svg" width="36" alt=""> | **Mouse and touchpad** | Speed, scrolling direction, tapping, left-handed, turn the touchpad off while typing or while a mouse is connected |
 | <img src="docs/icons/region.svg" width="36" alt=""> | **Time and region** | Automatic or manual time, time zone, clock format, system language, date and number formats |

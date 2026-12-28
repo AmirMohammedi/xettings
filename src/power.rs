@@ -12,6 +12,31 @@ const OFF: [(i64, &str); 7] = [(0, "Never"), (2, "2 minutes"), (5, "5 minutes"),
 const LID: [(i64, &str); 3] = [(1, "Sleep"), (3, "Lock only"), (0, "Turn off the screen")];
 const SLEEP: [(i64, &str); 5] = [(0, "Never"), (15, "15 minutes"), (30, "30 minutes"), (60, "1 hour"), (120, "2 hours")];
 
+const START: [(i64, &str); 7] = [(1, "1 minute"), (2, "2 minutes"), (5, "5 minutes"), (10, "10 minutes"), (15, "15 minutes"), (30, "30 minutes"), (60, "1 hour")];
+const XS: &str = "xfce4-screensaver";
+
+/// XFCE's screensaver. Only its start locks the screen by itself, so without it nothing does.
+#[derive(Debug, PartialEq)]
+pub struct Away {
+    pub on: bool,
+    pub start: i64,
+    pub lock: bool,
+}
+
+impl Away {
+    /// What isn't set yet has the screensaver's own default.
+    pub fn read(get: impl Fn(&str) -> Option<String>) -> Away {
+        let is = |k: &str| get(k).is_none_or(|v| v == "true");
+        let on = is("/saver/enabled") && is("/saver/idle-activation/enabled");
+        Away { on, start: get("/saver/idle-activation/delay").and_then(|v| v.parse().ok()).unwrap_or(5), lock: on && is("/lock/enabled") && is("/lock/saver-activation/enabled") }
+    }
+}
+
+fn set_away(on: bool) -> Res<()> {
+    if on { xf_set(XS, "/saver/idle-activation/enabled", "bool", "true")? }
+    xf_set(XS, "/saver/enabled", "bool", &on.to_string())
+}
+
 /// Settings for one power source.
 struct Source {
     profile: Option<usize>,
@@ -27,6 +52,7 @@ pub struct State {
     lock: bool,
     saver: bool,
     sources: [Source; 2],
+    away: Option<Away>,
 }
 
 struct Rowset {
@@ -48,6 +74,9 @@ pub struct PowerPage {
     sources: [Rowset; 2],
     lock: Toggle,
     saver: Toggle,
+    away: Toggle,
+    start: Combo,
+    autolock: Toggle,
 }
 
 fn key(name: &str) -> String {
@@ -73,7 +102,8 @@ impl Page for PowerPage {
             };
             Ok(State { saver: sys::prefs().saver, history: if battery.is_some() { sys::battery_history() } else { vec![] }, battery, profile: sys::profile(),
                        lock: xf_get(PM, &key("lock-screen-suspend-hibernate")).as_deref() == Some("true"),
-                       sources: [source("ac", 15), source("battery", 10)] })
+                       sources: [source("ac", 15), source("battery", 10)],
+                       away: sys::has(XS).then(|| Away::read(|k| xf_get(XS, k))) })
         })
     }
 
@@ -102,6 +132,14 @@ impl Page for PowerPage {
         }
         self.lock.set(s.lock);
         self.saver.set(s.saver);
+        if let Some(a) = s.away {
+            self.away.set(a.on);
+            self.start.set(Some(near(&START, a.start)));
+            self.autolock.set(a.lock);
+            self.start.row.set_sensitive(a.on);
+            self.autolock.row.set_sensitive(a.on);
+            self.autolock.row.set_subtitle(if a.on { "Asks for your password or finger when you come back" } else { "Needs the screensaver. You can still lock with the button." });
+        }
     }
 }
 
@@ -127,10 +165,15 @@ impl PowerPage {
                      lid: Combo::new(&g, "When I close the lid", "", &LID.map(|x| x.1)) }
         });
         let saver = Toggle::new(&auto, "Power saver at 20%", "Goes back when you plug in");
+        let g = base.group("Screensaver", "");
+        g.set_visible(sys::has(XS));
+        let away = Toggle::new(&g, "Screensaver", "Covers the screen when you don't use the computer");
+        let start = Combo::new(&g, "Start after", "", &START.map(|x| x.1));
+        let autolock = Toggle::new(&g, "Lock when it starts", "");
         let more = base.group("More", "");
         let lock = Toggle::new(&more, "Lock when sleeping", "Ask for your password or finger after waking up");
         base.link(&more, "Advanced power settings", "Lid, power button, low battery", "preferences-system-power-symbolic", "xfce4-power-manager-settings");
-        let me = Rc::new(PowerPage { base, top, left, health, ring, graph, chart, mode, sources, lock, saver });
+        let me = Rc::new(PowerPage { base, top, left, health, ring, graph, chart, mode, sources, lock, saver, away, start, autolock });
         let p = me.clone();
         me.mode.connect(move |k| {
             let k = k.to_string();
@@ -155,6 +198,27 @@ impl PowerPage {
         me.lock.connect(move |on| p.act(move || xf_set(PM, &key("lock-screen-suspend-hibernate"), "bool", &on.to_string()), None));
         let p = me.clone();
         me.saver.connect(move |on| p.act(move || sys::save_prefs(&sys::Prefs { saver: on, ..sys::prefs() }), None));
+        let p = me.clone();
+        me.away.connect(move |on| {
+            if on || !p.autolock.get() { return p.act(move || set_away(on), None) }
+            // Off also means that the screen no longer locks by itself, which is easy to miss.
+            // Put back a moment later: a change made while GTK still reports this one would count as a click.
+            let q = p.clone();
+            gtk::glib::idle_add_local_once(move || q.away.set(true));
+            let q = p.clone();
+            confirm(&p.base.host.win, "Turn off the screensaver?", "The screen will also stop locking by itself when you leave. The lock button and locking when it sleeps still work.",
+                    "Turn off", move || {
+                q.away.set(false);
+                q.act(|| set_away(false), None);
+            });
+        });
+        let p = me.clone();
+        me.start.connect(move |i| p.act(move || xf_set(XS, "/saver/idle-activation/delay", "int", &START[i].0.to_string()), None));
+        let p = me.clone();
+        me.autolock.connect(move |on| p.act(move || {
+            if on { xf_set(XS, "/lock/enabled", "bool", "true")? }
+            xf_set(XS, "/lock/saver-activation/enabled", "bool", &on.to_string())
+        }, None));
         me.every(5);
         me
     }

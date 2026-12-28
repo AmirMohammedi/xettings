@@ -360,3 +360,17 @@ fn says_what_is_new() {
     assert_eq!(lines("- 2 ** 3 <b>"), ["•  2 ** 3 &lt;b&gt;"]);
     assert_eq!(lines("**a `b** c`"), ["**a `b** c`"]);
 }
+
+#[test]
+fn screensaver_and_lock() {
+    use crate::power::Away;
+    let read = |set: &[(&str, &str)]| {
+        let set: Vec<(String, String)> = set.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let a = Away::read(|k| set.iter().find(|s| s.0 == k).map(|s| s.1.clone()));
+        (a.on, a.start, a.lock)
+    };
+    assert_eq!(read(&[]), (true, 5, true));
+    assert_eq!(read(&[("/saver/enabled", "false")]), (false, 5, false));   // nothing locks by itself then
+    assert_eq!(read(&[("/saver/idle-activation/delay", "10"), ("/lock/saver-activation/enabled", "false")]), (true, 10, false));
+    assert_eq!(read(&[("/lock/enabled", "false")]), (true, 5, false));
+}
