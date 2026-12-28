@@ -1,6 +1,6 @@
 [package]
 name = "xettings"
-version = "2.6.0"
+version = "2.6.1"
 edition = "2021"
 description = "A modern settings app and top bar menus for XFCE"
 rust-version = "1.92"
