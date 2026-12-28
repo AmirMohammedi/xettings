@@ -32,8 +32,11 @@ place, Bluetooth in another, sound in a third. Xettings brings them together.
 | <img src="docs/screenshots/before.png" alt="XFCE's settings window: a grid of icons, each opening another program"> | <img src="docs/screenshots/after.png" alt="Xettings: one window with a sidebar, search, quick settings, storage and memory"> |
 | **The old top bar icons** | **The new ones, each with its own menu** |
 | <img src="docs/screenshots/bar-before.png" alt="Top bar with XFCE's own icons"> | <img src="docs/screenshots/bar-after.png" alt="Top bar with the Xettings icons and the battery level"> |
+| **XFCE's task manager** | **[Resources](https://apps.gnome.org/Resources/), opened from the System page** |
+| <img src="docs/screenshots/tasks-before.png" alt="XFCE's task manager: a long list of processes"> | <img src="docs/screenshots/tasks-after.png" alt="Resources: apps with icons, and graphs for processor, memory, graphics card and disk"> |
 
 Same computer, same theme. The network and sound devices on the right are made up; the desktop on the left has none.
+Resources is a separate app, not part of Xettings. On Kali: `sudo apt install resources`. Without it, the button opens XFCE's task manager.
 
 ### What moves where
 
@@ -47,6 +50,7 @@ Same computer, same theme. The network and sound devices on the right are made u
 | Display | **Display**: drag your screens into place |
 | Keyboard, Mouse and Touchpad | **Keyboard**, **Mouse and touchpad** |
 | Time and Date, Users and Groups, Session and Startup | **Time and region**, **Users and groups**, **Session and startup** |
+| Task Manager | **System**: one button, next to processor and memory use |
 | Clipboard manager | <kbd>Super</kbd>+<kbd>V</kbd> |
 | A terminal, to share your Wi-Fi | **Hotspot**: one switch and a QR code |
 
@@ -80,7 +84,7 @@ A few things still open XFCE's own windows, such as notifications, default apps,
 | <img src="docs/icons/startup.svg" width="36" alt=""> | **Session and startup** | Choose what starts at login, saved session, how long starting took, lock, sleep, restart, shut down |
 | <img src="docs/icons/apps.svg" width="36" alt=""> | **Apps** | Search, open and uninstall. Shows what else would be removed, and refuses what the desktop needs |
 | <img src="docs/icons/storage.svg" width="36" alt=""> | **Storage** | See what fills the disk, clean up, find large files, open and eject USB drives |
-| <img src="docs/icons/system.svg" width="36" alt=""> | **System** | Updates, firmware, computer details, links to other settings |
+| <img src="docs/icons/system.svg" width="36" alt=""> | **System** | Updates, firmware, computer details, a button for the task manager, links to other settings |
 | <img src="docs/icons/clipboard.svg" width="36" alt=""> | **Clipboard history** | <kbd>Super</kbd>+<kbd>V</kbd> shows copied texts and pictures. Kept only until you log out, except texts you pin |
 
 - **Safe screen changes:** a new resolution goes back by itself after 15 seconds unless you keep it.
@@ -107,6 +111,8 @@ They follow light mode, dark mode and your color.
 | <img src="docs/screenshots/power.png" alt="Power and battery page"> | <img src="docs/screenshots/sound.png" alt="Sound page"> |
 | **Keyboard** | **Mouse and touchpad** |
 | <img src="docs/screenshots/keyboard.png" alt="Keyboard page"> | <img src="docs/screenshots/mouse.png" alt="Mouse and touchpad page"> |
+| **System** | |
+| <img src="docs/screenshots/system.png" alt="System page with processor, memory, storage, task manager and updates"> | |
 
 The networks and devices in these pictures are made up.
 
@@ -153,6 +159,7 @@ Tested on one computer so far, a Framework Laptop 13 (AMD). Reports from other c
 | Orchis theme (`orchis-gtk-theme`) | Appearance. On Kali, the Kali themes are used when Orchis is missing |
 | `redshift`, `xdotool`, `xclip` | Night light, clipboard history |
 | `fwupd`, `udisks2` | Firmware updates, USB drives |
+| `resources` (optional) | A nicer task manager. Without it, the button opens `xfce4-taskmanager` |
 
 The hotspot also needs a Wi-Fi card that can be connected and share at the same time.
 
