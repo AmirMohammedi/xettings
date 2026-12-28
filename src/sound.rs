@@ -3,8 +3,10 @@ use crate::core::*;
 use crate::sys::{self, Audio, Res, Sound};
 use crate::ui;
 use adw::prelude::*;
-use std::cell::RefCell;
+use gtk::glib;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::time::Duration;
 
 struct Row {
     pick: gtk::CheckButton,
@@ -19,6 +21,14 @@ struct Part {
     rows: Rows,
     picks: RefCell<Vec<Row>>,
     key: RefCell<Option<Vec<(u64, String, String)>>>,
+}
+
+/// Once the slider has come to rest.
+pub fn ding_soon() {
+    thread_local!(static TURN: Cell<u32> = const { Cell::new(0) });
+    let turn = TURN.get().wrapping_add(1);
+    TURN.set(turn);
+    glib::timeout_add_local_once(Duration::from_millis(250), move || if TURN.get() == turn { in_thread(sys::ding, |_| {}) });
 }
 
 pub struct SoundPage {
@@ -104,6 +114,11 @@ impl SoundPage {
                    picks: RefCell::default(), key: RefCell::default() }
         };
         let out = part("Output", "audio-speakers-symbolic");
+        let ding = Toggle::new(&base.group("", ""), "Sound when the volume changes", "Lets you hear how loud it is");
+        ding.set(sys::prefs().ding);
+        ding.connect(|on| in_thread(move || sys::save_prefs(&sys::Prefs { ding: on, ..sys::prefs() }), |_| {}));
+        base.find("Sound when the volume changes", &ding.row);
+        ding.row.set_visible(!small);
         let mic = part("Microphone", "audio-input-microphone-symbolic");
         let test = ui::text_button("Play test sound");
         out.group.set_header_suffix(Some(&test));
@@ -143,6 +158,7 @@ impl SoundPage {
 
     fn volume(self: &Rc<Self>, target: String, v: f64) {
         let me = self.clone();
+        if target == "@DEFAULT_AUDIO_SINK@" { ding_soon() }
         in_thread(move || sys::set_volume(&target, v), move |r| if let Err(e) = r { me.base.host.toast(&e) });
     }
 

@@ -77,7 +77,7 @@ A few things still open XFCE's own windows, such as notifications, default apps,
 | <img src="docs/icons/hotspot.svg" width="36" alt=""> | **Hotspot** | Share Wi-Fi while staying online, QR code to join, WPA2/WPA3, hidden name, turn off when unused |
 | <img src="docs/icons/appearance.svg" width="36" alt=""> | **Appearance** | Light, dark or automatic mode, 9 colors, wallpapers for the desktop, lock and login screens, fonts, icons |
 | <img src="docs/icons/display.svg" width="36" alt=""> | **Display** | Several screens by drag and drop, resolution, refresh rate, rotation, size, night light |
-| <img src="docs/icons/sound.svg" width="36" alt=""> | **Sound** | Choose speakers and microphone, set the volume of each app |
+| <img src="docs/icons/sound.svg" width="36" alt=""> | **Sound** | Choose speakers and microphone, set the volume of each app, hear a soft sound when the volume changes |
 | <img src="docs/icons/power.svg" width="36" alt=""> | **Power and battery** | 24-hour battery graph, battery health, power modes, sleep times, screensaver, automatic power saver at 20% |
 | <img src="docs/icons/keyboard.svg" width="36" alt=""> | **Keyboard** | Add languages, choose the keys that switch between them, show the language in the top bar, key repeat, change and add shortcuts |
 | <img src="docs/icons/mouse.svg" width="36" alt=""> | **Mouse and touchpad** | Speed, scrolling direction, tapping, left-handed, turn the touchpad off while typing or while a mouse is connected |

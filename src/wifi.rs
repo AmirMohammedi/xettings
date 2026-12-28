@@ -28,6 +28,7 @@ struct Full {
 struct Menu {
     power: gtk::Switch,
     quiet: Rc<Cell<bool>>,
+    again: gtk::Button,
     info: gtk::Label,
     off: adw::PreferencesGroup,
     off_text: gtk::Label,
@@ -110,11 +111,7 @@ impl WifiPage {
         let p = me.clone();
         f.metered.connect(move |on| p.modify("connection.metered", if on { "yes" } else { "unknown" }));
         let p = me.clone();
-        again.connect_clicked(move |_| {
-            p.base.host.toast("Searching…");
-            let p = p.clone();
-            in_thread(|| { sys::wifi_rescan(); std::thread::sleep(Duration::from_secs(3)) }, move |_| p.refresh());
-        });
+        again.connect_clicked(move |b| p.search(b));
         let p = me.clone();
         hidden.connect_activated(move |_| p.ask_hidden());
         let p = me.clone();
@@ -124,7 +121,7 @@ impl WifiPage {
     }
 
     /// The small form, for the menu.
-    pub fn menu(host: &Rc<Host>, power: gtk::Switch, info: gtk::Label) -> Rc<Self> {
+    pub fn menu(host: &Rc<Host>, power: gtk::Switch, again: gtk::Button, info: gtk::Label) -> Rc<Self> {
         let base = Base::new(host);
         let nets = base.group("", "");
         let vpn = base.group("VPN", "");
@@ -134,12 +131,30 @@ impl WifiPage {
         let off_text = gtk::Label::builder().css_classes(["dim-label"]).margin_top(40).margin_bottom(40).build();
         off.add(&off_text);
         let quiet: Rc<Cell<bool>> = Rc::default();
-        let m = Menu { power, quiet: quiet.clone(), info, off, off_text, vpn, vpn_rows: Rows::default(), vpn_drawn: RefCell::default() };
+        let m = Menu { power, quiet: quiet.clone(), again, info, off, off_text, vpn, vpn_rows: Rows::default(), vpn_drawn: RefCell::default() };
         let me = Self::make(base, nets, None, Some(m));
         let p = me.clone();
         me.menu.as_ref().unwrap().power.connect_active_notify(move |w| if !quiet.get() { p.set_power(w.is_active()) });
+        let p = me.clone();
+        me.menu.as_ref().unwrap().again.connect_clicked(move |b| p.search(b));
         me.every(4);
         me
+    }
+
+    /// The button turns into a spinner until the search is over.
+    fn search(self: &Rc<Self>, b: &gtk::Button) {
+        if !b.can_target() {
+            return; // still searching
+        }
+        b.set_can_target(false); // not greyed out, or the spinner would hardly show
+        b.set_child(Some(&adw::Spinner::new()));
+        self.searched.set(Some(Instant::now()));
+        let (me, b) = (self.clone(), b.clone());
+        in_thread(sys::wifi_search, move |_| {
+            b.set_icon_name("view-refresh-symbolic");
+            b.set_can_target(true);
+            me.refresh();
+        });
     }
 
     fn make(base: Base, nets: adw::PreferencesGroup, full: Option<Full>, menu: Option<Menu>) -> Rc<Self> {
@@ -207,6 +222,7 @@ impl WifiPage {
             m.power.set_active(s.on);
             m.power.set_sensitive(s.dev.is_some());
             m.quiet.set(false);
+            m.again.set_visible(ready);
             m.info.set_label(&status);
             m.off_text.set_label(if s.dev.is_none() { "No Wi-Fi card found" } else { "Wi-Fi is off" });
             m.off.set_visible(!ready);

@@ -678,6 +678,11 @@ pub fn wifi_rescan() {
     try_sh(&["nmcli", "dev", "wifi", "rescan"]);
 }
 
+/// Search, and wait until the search is over.
+pub fn wifi_search() {
+    try_sh(&["nmcli", "dev", "wifi", "list", "--rescan", "yes"]);
+}
+
 pub fn wifi_up(ssid: &str, saved: &[String]) -> Res<()> {
     let mut err = String::new();
     for u in saved {
@@ -746,16 +751,18 @@ pub struct Prefs {
     pub saver: bool,
     /// Look for a newer version of this app once a day.
     pub news: bool,
+    /// A short sound when the volume changes.
+    pub ding: bool,
 }
 
 pub fn prefs() -> Prefs {
     let d = load_json(&config("xettings.json"));
     Prefs { band: d["band"].as_str().unwrap_or("auto").into(), autooff: d["autooff"].as_i64().unwrap_or(0), saver: d["saver"].as_bool().unwrap_or(true),
-            news: d["news"].as_bool().unwrap_or(true) }
+            news: d["news"].as_bool().unwrap_or(true), ding: d["ding"].as_bool().unwrap_or(true) }
 }
 
 pub fn save_prefs(p: &Prefs) -> Res<()> {
-    write_file(&config("xettings.json"), &json!({"band": p.band, "autooff": p.autooff, "saver": p.saver, "news": p.news}).to_string())
+    write_file(&config("xettings.json"), &json!({"band": p.band, "autooff": p.autooff, "saver": p.saver, "news": p.news, "ding": p.ding}).to_string())
 }
 
 /// The card uses one channel at a time, so follow the current Wi-Fi if any.
@@ -1250,7 +1257,7 @@ pub fn parse_audio(dump: &Value) -> Sound {
         match p["media.class"].as_str() {
             Some("Audio/Sink") => s.sinks.push(a),
             Some("Audio/Source") => s.sources.push(a),
-            Some("Stream/Output/Audio") if !a.name.contains("speech-dispatcher") => s.apps.push(a),
+            Some("Stream/Output/Audio") if p["media.role"] != "event" && !a.name.contains("speech-dispatcher") => s.apps.push(a),
             _ => {}
         }
     }
@@ -1263,6 +1270,19 @@ pub fn sound_state() -> Res<Sound> {
 
 pub fn set_volume(target: &str, v: f64) -> Res<()> {
     sh(&["wpctl", "set-volume", target, &format!("{:.2}", v / 100.0)]).map(|_| ())
+}
+
+/// Let the person hear how loud it is now. Without PipeWire's player there is just no sound.
+pub fn ding() {
+    let f = glib::user_runtime_dir().join("xettings/volume.wav");
+    // The file's age also says when it was last played: a key held down shouldn't pile up sounds.
+    if !prefs().ding || std::fs::metadata(&f).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e.as_millis() < 110)) {
+        return;
+    }
+    if let Some(d) = f.parent() { let _ = std::fs::create_dir_all(d); }
+    if std::fs::write(&f, include_bytes!("../data/volume.wav")).is_ok() {
+        let _ = launch(&["pw-play", "--media-role=event", &f.to_string_lossy()]);
+    }
 }
 
 // ------------------------------------------------------- Bluetooth files ---

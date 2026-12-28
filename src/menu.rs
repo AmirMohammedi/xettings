@@ -110,7 +110,10 @@ impl MenuWindow {
             items.push(Item { name, page, link, height, refresh, closed });
         };
         let h = Head::new("Wi-Fi", "Turn Wi-Fi on or off");
-        let p = WifiPage::menu(&host, h.power, h.info);
+        let again = ui::flat_button("view-refresh-symbolic", "Search again");
+        again.set_visible(false);
+        h.root.insert_child_after(&again, h.power.prev_sibling().as_ref());
+        let p = WifiPage::menu(&host, h.power, again, h.info);
         let q = p.clone();
         add("wifi", "wifi", "Wi-Fi settings", 500.0, &h.root, &p.base().page.clone(), Box::new(move || p.refresh()), Box::new(move || q.reset()));
         if let Some(bt) = &settings.bt {

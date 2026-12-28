@@ -238,6 +238,7 @@ pub fn volume_key(what: &str) {
     }
     let mic = what == "mic";
     let Some((v, muted)) = volume_of(if mic { source } else { sink }) else { return };
+    if !muted && matches!(what, "up" | "down") { sys::ding() }
     let (icon, title) = match (mic, muted) {
         (true, true) => ("microphone-sensitivity-muted-symbolic", "Microphone muted".into()),
         (true, false) => ("audio-input-microphone-symbolic", "Microphone on".into()),
