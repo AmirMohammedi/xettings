@@ -33,23 +33,44 @@ pub struct HotspotPage {
     isolate: Toggle,
     login: Toggle,
     working: Cell<bool>,
+    loaded: Cell<bool>,
     done: RefCell<Vec<Rc<dyn Fn()>>>,
 }
 
 impl Page for HotspotPage {
-    type State = (bool, Vec<(String, String)>);
+    type State = (bool, bool, Vec<(String, String)>);
     fn base(&self) -> &Base {
         &self.base
     }
     fn reader(&self) -> Box<dyn FnOnce() -> Res<Self::State> + Send> {
         Box::new(|| {
+            if !sys::has_wifi() {
+                return Ok((false, false, vec![]));
+            }
             let on = sys::hotspot_active()?;
-            Ok((on, if on { sys::hotspot_clients() } else { vec![] }))
+            Ok((true, on, if on { sys::hotspot_clients() } else { vec![] }))
         })
     }
-    fn show(self: &Rc<Self>, (on, clients): Self::State) {
+    fn show(self: &Rc<Self>, (has_wifi, on, clients): Self::State) {
         if self.working.get() {
             return;
+        }
+        if !has_wifi {
+            self.power.set(false);
+            self.power.row.set_subtitle("No Wi-Fi card found");
+            self.power.row.set_sensitive(false);
+            self.details.set_sensitive(false);
+            self.settings.set_sensitive(false);
+            self.qr_group.set_visible(false);
+            self.clients.set_visible(false);
+            return;
+        }
+        self.power.row.set_subtitle("Share this computer's internet over Wi-Fi");
+        self.power.row.set_sensitive(true);
+        self.details.set_sensitive(true);
+        self.settings.set_sensitive(true);
+        if !self.loaded.replace(true) {
+            self.load();
         }
         self.power.set(on);
         if on {
@@ -98,7 +119,7 @@ impl HotspotPage {
         let isolate = Toggle::new(&s, "Keep devices apart", "Connected devices can't reach each other");
         let login = Toggle::new(&s, "Start at login", "Turn the hotspot on when you log in");
         let me = Rc::new(HotspotPage { base, power, spin, details, name, psk, qr_group, qr, clients, rows: Rows::default(), drawn: RefCell::default(), settings: s,
-                                       band, security, autooff, hidden, isolate, login, working: Cell::new(false), done: RefCell::default() });
+                                       band, security, autooff, hidden, isolate, login, working: Cell::new(false), loaded: Cell::new(false), done: RefCell::default() });
         let p = me.clone();
         me.power.connect(move |on| p.switch(on));
         for (c, what) in [(&me.band, Setting::Network), (&me.security, Setting::Network), (&me.autooff, Setting::AutoOff)] {
@@ -118,7 +139,6 @@ impl HotspotPage {
             b.clipboard().set_text(&p.psk.text());
             p.base.host.toast("Password copied");
         });
-        me.load();
         me.every(4);
         me
     }
@@ -226,20 +246,29 @@ pub struct HotspotMenu {
 }
 
 impl Page for HotspotMenu {
-    type State = (bool, usize, sys::Hotspot);
+    type State = Option<(bool, usize, sys::Hotspot)>;
     fn base(&self) -> &Base {
         &self.base
     }
     fn reader(&self) -> Box<dyn FnOnce() -> Res<Self::State> + Send> {
         Box::new(|| {
+            if !sys::has_wifi() {
+                return Ok(None);
+            }
             let on = sys::hotspot_active()?;
-            Ok((on, if on { sys::hotspot_clients().len() } else { 0 }, sys::hotspot_load()?))
+            Ok(Some((on, if on { sys::hotspot_clients().len() } else { 0 }, sys::hotspot_load()?)))
         })
     }
-    fn show(self: &Rc<Self>, (on, clients, h): Self::State) {
+    fn show(self: &Rc<Self>, state: Self::State) {
         if self.hs.working() {
             return;
         }
+        let Some((on, clients, h)) = state else {
+            self.head.set(false, false, "No Wi-Fi card found");
+            self.join.set_visible(false);
+            self.used.set_visible(false);
+            return;
+        };
         let people = match clients { 0 => "On · nobody has joined yet".into(), 1 => "On · 1 device".into(), n => format!("On · {n} devices") };
         self.head.set(on, true, if on { &people } else { "Off" });
         self.join.set_visible(on);

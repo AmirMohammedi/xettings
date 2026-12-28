@@ -141,6 +141,10 @@ fn sound() {
 }
 
 fn hotspot() {
+    if !sys::has_wifi() {
+        put("hotspot", "xettings-hotspot-off-symbolic", "", "No Wi-Fi card found");
+        return;
+    }
     if let Ok(on) = sys::hotspot_active() {
         put("hotspot", if on { "network-wireless-hotspot-symbolic" } else { "xettings-hotspot-off-symbolic" }, "", if on { "Hotspot is on" } else { "Hotspot is off" });
     }
@@ -252,6 +256,9 @@ pub fn volume_key(what: &str) {
         hints.insert("value", (if muted { 0 } else { v as i32 }).to_variant());
     }
     if let Some(id) = message(last, icon, &title, "", hints, 1500) {
+        if let Some(dir) = file.parent() {
+            let _ = std::fs::create_dir_all(dir);
+        }
         let _ = std::fs::write(file, id.to_string());
     }
 }

@@ -1,9 +1,12 @@
 #!/bin/sh
 # Prints one icon for the top bar. The program writes these files; until it runs, show a plain icon.
 app="$HOME/.local/share/xettings/xettings"
-cat "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/xettings/$1" 2>/dev/null && exit
 case $1 in
-  battery) icon=battery-missing-symbolic ;; sound) icon=audio-volume-medium-symbolic ;;
-  bluetooth) icon=bluetooth-disabled-symbolic ;; *) icon=xettings-hotspot-off-symbolic ;;
+  battery) icon=battery-missing-symbolic ;;
+  sound) icon=audio-volume-medium-symbolic ;;
+  bluetooth) icon=bluetooth-disabled-symbolic ;;
+  hotspot) icon=xettings-hotspot-off-symbolic ;;
+  *) exit 1 ;;
 esac
-echo "<icon>$icon</icon><iconclick>$app --menu $1</iconclick>"
+cat "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/xettings/$1" 2>/dev/null && exit
+printf '<icon>%s</icon><iconclick>"%s" --menu %s</iconclick>\n' "$icon" "$app" "$1"

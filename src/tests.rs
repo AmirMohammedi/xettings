@@ -247,9 +247,14 @@ fn reads_shortcuts() {
     use crate::keyboard::*;
     let p = |k: &str, v: &str| (k.to_string(), v.to_string());
     let all = [p("/commands/custom/<Super>e", "exo-open --launch FileManager"), p("/commands/custom/override", "true"), p("/commands/custom/<Super>e/startup-notify", "true"),
-               p("/commands/default/<Alt>F1", "x"), p("/xfwm4/custom/<Alt>F4", "close_window_key"), p("/xfwm4/custom/Left", "left_key")];
-    let s: Vec<_> = parse_shortcuts(&all).into_iter().map(|s| (s.owner, s.key)).collect();
-    assert_eq!(s, [("commands", "<Super>e".to_string()), ("xfwm4", "<Alt>F4".to_string())]);
+               p("/commands/default/<Alt>F1", "x"), p("/xfwm4/custom/<Alt>F4", "close_window_key"), p("/xfwm4/custom/Left", "left_key"),
+               p("/xfwm4/default/<Alt>F4", "close_window_key"), p("/xfwm4/default/<Alt>Tab", "cycle_windows_key")];
+    let s: Vec<_> = parse_shortcuts(&all).into_iter().map(|s| (s.owner, s.key, s.does)).collect();
+    assert_eq!(s, [
+        ("commands", "<Super>e".to_string(), "exo-open --launch FileManager".to_string()),
+        ("xfwm4", "<Alt>F4".to_string(), "close_window_key".to_string()),
+        ("xfwm4", "".to_string(), "cycle_windows_key".to_string()),
+    ]);
     assert_eq!(window_action("move_window_prev_workspace_key"), "Move window previous workspace");
     assert_eq!(media_name("AudioRaiseVolume"), "Raise Volume");
     assert_eq!(command_name("/usr/share/kali-themes/xfce4-screenshooter --region --clipboard"), Some("Copy a picture of an area"));

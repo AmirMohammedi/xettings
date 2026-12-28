@@ -53,7 +53,8 @@ fn entry<P: Page>(p: Rc<P>) -> Rc<Entry> {
 
 impl SettingsWindow {
     pub fn new(app: &adw::Application) -> Rc<Self> {
-        let win = adw::ApplicationWindow::builder().application(app).title("Settings").width_request(360).height_request(400).hide_on_close(true).build();
+        gtk::Window::set_default_icon_name("preferences-system");
+        let win = adw::ApplicationWindow::builder().application(app).title("Settings").icon_name("preferences-system").width_request(360).height_request(400).hide_on_close(true).build();
         // Grow with the text size, but stay inside the screen.
         let (mut w, mut h) = (ui::px(1000.0), ui::px(780.0));
         if let Some(m) = WidgetExt::display(&win).monitors().item(0).and_downcast::<gdk::Monitor>() {

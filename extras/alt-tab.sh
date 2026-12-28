@@ -1,4 +1,5 @@
 #!/bin/bash
+
 # A better Alt+Tab: large live previews, minimized windows too.   ./alt-tab.sh     ./alt-tab.sh --undo
 set -euo pipefail
 css=${XDG_CONFIG_HOME:-$HOME/.config}/gtk-3.0/gtk.css
@@ -10,7 +11,7 @@ if [ "${1:-}" = --undo ]; then
 else
   set_ cycle_draw_frame false; set_ cycle_raise false; set_ cycle_minimized true; set_ cycle_preview true
   xfconf-query -c xfwm4 -p /general/cycle_tabwin_mode -n -t int -s 0
-  wide=$(xrandr 2>/dev/null | sed -nE '/ connected/{s/.* ([0-9]+)x[0-9]+\+.*/\1/p}' | sort -n | head -1)
+  wide=$(xrandr 2>/dev/null | sed -nE '/ connected/{s/.* ([0-9]+)x[0-9]+\+.*/\1/p}' | sort -n | head -1 || true)
   size=$(( ${wide:-1920} * 2 / 15 )); [ $size -le 400 ] || size=400
   mkdir -p "${css%/*}"
   sed "s/@SIZE@/$size/; s/@ICON@/$((size / 5))/" >> "$css" <<'CSS'

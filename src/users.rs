@@ -75,7 +75,15 @@ pub fn wrong_full(name: &str) -> Option<String> {
 }
 
 fn wrong_password(a: &str, b: &str) -> Option<String> {
-    if a.is_empty() { Some("Type a password".into()) } else if a != b { Some("The two passwords are different".into()) } else { None }
+    if a.is_empty() {
+        Some("Type a password".into())
+    } else if a.contains(['\n', '\r']) {
+        Some("A password can't have line breaks".into())
+    } else if a != b {
+        Some("The two passwords are different".into())
+    } else {
+        None
+    }
 }
 
 /// If the password is refused, the half-made account goes away again.

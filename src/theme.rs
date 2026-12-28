@@ -238,6 +238,10 @@ fn real(p: &str) -> String {
     std::fs::canonicalize(p).map(|p| p.to_string_lossy().into_owned()).unwrap_or_else(|_| p.into())
 }
 
+fn can_split() -> bool {
+    xf_get("xfwm4", "/general/workspace_count").and_then(|s| s.parse::<u32>().ok()).unwrap_or(1) > 1
+}
+
 /// The pictures of the desktop and of the lock screen now.
 pub fn pictures_now(screens: &[String]) -> (String, String) {
     let get = |n| screens.first().and_then(|s| xf_get("xfce4-desktop", &slot(s, n, "last-image"))).unwrap_or_else(|| DEFAULT_PICTURE.into());
@@ -246,11 +250,17 @@ pub fn pictures_now(screens: &[String]) -> (String, String) {
 }
 
 fn is_split() -> bool {
-    xf_get("xfce4-desktop", "/backdrop/single-workspace-number").as_deref() == Some("1")
+    can_split() && xf_get("xfce4-desktop", "/backdrop/single-workspace-number").as_deref() == Some("1")
 }
 
 /// Give both places a picture of their own on every screen, starting with what is shown now.
 fn split(screens: &[String]) -> Res<()> {
+    if !can_split() {
+        if xf_get("xfce4-desktop", "/backdrop/single-workspace-number").as_deref() == Some("1") {
+            let _ = xf_set("xfce4-desktop", "/backdrop/single-workspace-number", "int", "0");
+        }
+        return Ok(());
+    }
     let (desk, lock) = pictures_now(screens);
     for s in screens {
         for (n, p) in [(DESK, &desk), (LOCK, &lock)] {
@@ -284,6 +294,14 @@ pub fn set_picture(screens: &[String], path: &str, desk: bool, lock: bool) -> Re
         return Err("That picture is gone".into());
     }
     split(screens)?;
+    if !can_split() {
+        if desk || lock {
+            for s in screens {
+                xf_set("xfce4-desktop", &slot(s, LOCK, "last-image"), "string", path)?;
+            }
+        }
+        return Ok(());
+    }
     for s in screens {
         for (n, on) in [(DESK, desk), (LOCK, lock)] {
             if on { xf_set("xfce4-desktop", &slot(s, n, "last-image"), "string", path)? }
@@ -301,7 +319,8 @@ pub fn fill_now(screens: &[String]) -> i32 {
 
 pub fn set_fill(screens: &[String], n: i32) -> Res<()> {
     split(screens)?;
-    screens.iter().try_for_each(|s| xf_set("xfce4-desktop", &slot(s, DESK, "image-style"), "int", &n.to_string()))
+    let slot_n = if can_split() { DESK } else { LOCK };
+    screens.iter().try_for_each(|s| xf_set("xfce4-desktop", &slot(s, slot_n, "image-style"), "int", &n.to_string()))
 }
 
 fn mine() -> PathBuf {
@@ -350,6 +369,7 @@ pub fn add_picture(from: &Path) -> Res<String> {
 const LOGIN: &str = r#"set -e
 f=/etc/lightdm/lightdm-gtk-greeter.conf
 [ -f "$f" ]
+[ ! -L "$1" ] && [ -f "$1" ]
 [ -e "$f.bak" ] || cp -a "$f" "$f.bak"
 install -d -m 755 /usr/local/share/backgrounds
 install -m 644 -- "$1" /usr/local/share/backgrounds/login-picture
@@ -365,5 +385,9 @@ pub fn has_login() -> bool {
 
 /// The login screen belongs to the system, so this asks for the password.
 pub fn set_login(path: &str) -> Res<()> {
+    let meta = std::fs::symlink_metadata(path).map_err(|_| "Couldn't read the picture".to_string())?;
+    if !meta.file_type().is_file() {
+        return Err("The login picture must be a regular file".into());
+    }
     as_admin(&["sh", "-c", LOGIN, "sh", path, if theme_is_dark() { "Dark" } else { "Light" }])
 }

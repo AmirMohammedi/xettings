@@ -22,6 +22,7 @@ struct Full {
     dns: adw::ActionRow,
     auto: Toggle,
     metered: Toggle,
+    hidden: adw::ActionRow,
 }
 
 /// Only in the menu.
@@ -100,7 +101,7 @@ impl WifiPage {
         hidden.add_prefix(&ui::image("list-add-symbolic"));
         more.add(&hidden);
         base.link(&more, "Advanced network settings", "VPN, wired, fixed address, proxy", "preferences-system-network-symbolic", "nm-connection-editor");
-        let full = Full { power, live, chart, legend, samples: RefCell::default(), last: Cell::new(None), now, speed, ip, dns, auto, metered };
+        let full = Full { power, live, chart, legend, samples: RefCell::default(), last: Cell::new(None), now, speed, ip, dns, auto, metered, hidden: hidden.clone() };
         let me = Self::make(base, nets, Some(full), None);
         let f = me.full.as_ref().unwrap();
         let p = me.clone();
@@ -190,8 +191,9 @@ impl WifiPage {
         };
         if let Some(f) = &self.full {
             f.power.row.set_sensitive(s.dev.is_some());
-            f.power.set(s.on);
+            f.power.set(s.dev.is_some() && s.on);
             f.power.row.set_subtitle(&status);
+            f.hidden.set_sensitive(s.dev.is_some());
             f.live.set_visible(s.now.is_some());
             f.now.set_visible(s.now.is_some());
             if let Some(n) = &s.now {
@@ -204,7 +206,7 @@ impl WifiPage {
         }
         if let Some(m) = &self.menu {
             m.quiet.set(true);
-            m.power.set_active(s.on);
+            m.power.set_active(s.dev.is_some() && s.on);
             m.power.set_sensitive(s.dev.is_some());
             m.quiet.set(false);
             m.info.set_label(&status);

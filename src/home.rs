@@ -11,6 +11,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 pub struct State {
+    has_wifi: bool,
     wifi_on: bool,
     ssid: String,
     hotspot: bool,
@@ -65,7 +66,7 @@ impl Page for HomePage {
             });
             let act = sys::nmcli_rows(&act?);
             let ssid = act.iter().find(|r| r.len() > 2 && r[1] == "802-11-wireless" && r[2] != sys::AP).map(|r| r[0].clone());
-            Ok(State { wifi_on: wifi?, ssid: ssid.unwrap_or_default(), hotspot: act.iter().any(|r| r.last().is_some_and(|d| d == sys::AP)),
+            Ok(State { has_wifi: sys::has_wifi(), wifi_on: wifi?, ssid: ssid.unwrap_or_default(), hotspot: act.iter().any(|r| r.last().is_some_and(|d| d == sys::AP)),
                        volume: vol.split_whitespace().find_map(|w| w.parse::<f64>().ok()).map(|v| v * 100.0), muted: vol.contains("MUTED"),
                        bright: sys::get_brightness(), battery: sys::battery(), night: sys::night_conf(), profile, mem: sys::memory(),
                        disk: sys::disk(), updates: sys::updates_ready(), model: sys::model(), os: sys::os_name(), up: sys::uptime_hours() })
@@ -83,8 +84,8 @@ impl Page for HomePage {
             self.ring.update(b.percent);
         }
         let (bt_on, bt_text) = self.bt.as_ref().map(|b| b.summary()).unwrap_or((None, "Not available".into()));
-        let wifi = if !s.wifi_on { "Off" } else if s.ssid.is_empty() { "Not connected" } else { &s.ssid };
-        let hotspot = if s.hotspot { "On" } else { "Off" };
+        let wifi = if !s.has_wifi { "Not available" } else if !s.wifi_on { "Off" } else if s.ssid.is_empty() { "Not connected" } else { &s.ssid };
+        let hotspot = if !s.has_wifi { "Not available" } else if s.hotspot { "On" } else { "Off" };
         let sound = match s.volume {
             None => "No speakers".into(),
             Some(_) if s.muted => "Muted".into(),
@@ -92,10 +93,10 @@ impl Page for HomePage {
         };
         let power = s.battery.as_ref().map(|b| format!("{}%{}", b.percent, if b.state == "Charging" { " · charging" } else { "" })).unwrap_or_default();
         let system = if s.updates > 0 { format!("{} updates ready", s.updates) } else { "Up to date".into() };
-        self.wifi.update(s.wifi_on, wifi, true);
+        self.wifi.update(s.has_wifi && s.wifi_on, wifi, s.has_wifi);
         self.bluetooth.update(bt_on == Some(true), &bt_text, bt_on.is_some());
         if !self.hs.working() {
-            self.hotspot.update(s.hotspot, hotspot, true);
+            self.hotspot.update(s.has_wifi && s.hotspot, hotspot, s.has_wifi);
         }
         let n = &s.night;
         let when = if !n.on { "Off".into() } else if n.always { "All day".into() } else { format!("{:02}:00 to {:02}:00", n.from, n.to) };

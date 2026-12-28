@@ -38,7 +38,9 @@ extern "C" {
     fn XInternAtom(d: Display, name: *const c_char, only_if_exists: c_int) -> c_ulong;
     fn XGetSelectionOwner(d: Display, selection: c_ulong) -> c_ulong;
     fn XCreatePixmap(d: Display, w: c_ulong, width: c_uint, height: c_uint, depth: c_uint) -> c_ulong;
+    fn XFreePixmap(d: Display, p: c_ulong) -> c_int;
     fn XCreateGC(d: Display, w: c_ulong, mask: c_ulong, values: *mut c_void) -> *mut c_void;
+    fn XFreeGC(d: Display, gc: *mut c_void) -> c_int;
     fn XSetSubwindowMode(d: Display, gc: *mut c_void, mode: c_int) -> c_int;
     fn XCopyArea(d: Display, from: c_ulong, to: c_ulong, gc: *mut c_void, x: c_int, y: c_int, w: c_uint, h: c_uint, tx: c_int, ty: c_int) -> c_int;
     fn XCreateWindow(d: Display, parent: c_ulong, x: c_int, y: c_int, w: c_uint, h: c_uint, border: c_uint, depth: c_int, class: c_uint,
@@ -76,14 +78,26 @@ impl Fade {
                 return None;
             }
             let (root, screen) = (XDefaultRootWindow(d), XDefaultScreen(d));
-            let (w, h) = (XDisplayWidth(d, screen) as c_uint, XDisplayHeight(d, screen) as c_uint);
+            let (raw_w, raw_h) = (XDisplayWidth(d, screen), XDisplayHeight(d, screen));
+            if raw_w <= 0 || raw_h <= 1 {
+                XCloseDisplay(d);
+                return None;
+            }
+            let (w, h) = (raw_w as c_uint, raw_h as c_uint);
             let picture = XCreatePixmap(d, root, w, h, XDefaultDepth(d, screen) as c_uint);
             let gc = XCreateGC(d, root, 0, std::ptr::null_mut());
+            if gc.is_null() {
+                XFreePixmap(d, picture);
+                XCloseDisplay(d);
+                return None;
+            }
             XSetSubwindowMode(d, gc, 1); // with all windows
             XCopyArea(d, root, picture, gc, 0, 0, w, h, 0, 0);
+            XFreeGC(d, gc);
             let mut a = Attributes { background_pixmap: picture, override_redirect: 1, ..Default::default() };
             // One row less: the window manager doesn't blend a window that covers exactly the whole screen.
             let window = XCreateWindow(d, root, 0, 0, w, h - 1, 0, 0, 1, std::ptr::null_mut(), 1 | 1 << 9, &mut a);
+            XFreePixmap(d, picture);
             XShapeCombineRectangles(d, window, 2, 0, 0, std::ptr::null(), 0, 0, 0); // clicks go through
             let me = Fade { d, window, opacity: atom(d, c"_NET_WM_WINDOW_OPACITY") };
             me.set(1.0);
