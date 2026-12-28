@@ -69,6 +69,19 @@ scale.warmth highlight { background: none; }
 @keyframes found { from { background: alpha(var(--accent-bg-color), .55); } to { background: transparent; } }
 .found { animation: found 1.8s ease-out; }
 
+window.leave { background: alpha(black, .62); color: white; }
+window.leave.solid { background: #16181d; }
+.leave-card { padding: 34px 40px 26px 40px; border-radius: 28px; background: alpha(#23262e, .94); box-shadow: 0 24px 70px alpha(black, .45), inset 0 0 0 1px alpha(white, .08); }
+.leave-name { font-size: 1.5em; font-weight: 800; }
+.leave-button { padding: 16px 6px 12px 6px; border-radius: 20px; font-weight: normal; color: white; }
+.leave-button:hover, .leave-button:focus-visible { background: alpha(white, .10); }
+.leave-button .leave-icon { padding: 19px; border-radius: 99px; transition: transform 160ms ease-out; }
+.leave-button:hover .leave-icon, .leave-button:focus-visible .leave-icon { transform: scale(1.09); }
+.leave-title { font-weight: 700; }
+.leave-key { font-size: .78em; opacity: .5; }
+.leave-wait { font-size: .78em; color: #fab219; }
+.leave-small { padding: 20px 22px; }
+
 window.menu.again { background-color: mix(@window_bg_color, @window_fg_color, .008); }
 window.menu { border-radius: 14px; box-shadow: inset 0 0 0 1px alpha(currentColor, .15); }
 .menu-head { padding: 14px 16px 6px 18px; }

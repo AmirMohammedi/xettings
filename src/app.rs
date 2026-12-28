@@ -1,5 +1,6 @@
 //! One program for the menus and the Settings window. It stays in the background after the first
 //! start, so opening either only takes a message to it.
+use crate::leave::{Leave, Way};
 use crate::menu::MenuWindow;
 use crate::core::in_thread;
 use crate::{appearance, bar, theme, ui};
@@ -13,6 +14,7 @@ struct State {
     app: adw::Application,
     menu: OnceCell<Rc<MenuWindow>>,
     settings: OnceCell<Rc<SettingsWindow>>,
+    leave: OnceCell<Rc<Leave>>,
 }
 
 impl State {
@@ -26,7 +28,7 @@ impl State {
 
 pub fn run() -> glib::ExitCode {
     let app = adw::Application::builder().application_id("io.github.amirmohammedi.Xettings").flags(gio::ApplicationFlags::HANDLES_COMMAND_LINE).build();
-    let state = Rc::new(State { app: app.clone(), menu: OnceCell::new(), settings: OnceCell::new() });
+    let state = Rc::new(State { app: app.clone(), menu: OnceCell::new(), settings: OnceCell::new(), leave: OnceCell::new() });
     let hold = RefCell::new(None);
     app.connect_command_line(move |app, cl| {
         if hold.borrow().is_none() {
@@ -51,6 +53,9 @@ pub fn run() -> glib::ExitCode {
         let has = |a: &str| args.iter().any(|x| x == a);
         if has("--ready") {
             state.menu().warm_up();
+        } else if let Some(i) = args.iter().position(|a| a == "--leave") {
+            let l = state.leave.get_or_init(|| Leave::new(&state.app));
+            match args.get(i + 1).and_then(|a| Way::from_id(a)) { Some(w) => l.start(w), None => l.toggle() }
         } else if let Some(i) = args.iter().position(|a| a == "--menu") {
             state.menu().toggle(args.get(i + 1).map(|a| a.as_str()).unwrap_or("wifi"));
         } else if has("--wifi-menu") {

@@ -253,6 +253,7 @@ fn reads_shortcuts() {
     assert_eq!(window_action("move_window_prev_workspace_key"), "Move window previous workspace");
     assert_eq!(media_name("AudioRaiseVolume"), "Raise Volume");
     assert_eq!(command_name("/usr/share/kali-themes/xfce4-screenshooter --region --clipboard"), Some("Copy a picture of an area"));
+    assert_eq!(command_name("/home/a/.local/share/xettings/xettings --leave"), Some("Power menu"));
     assert_eq!(command_name("resources"), Some("Task manager"));
     assert_eq!(command_name("/usr/bin/xfce4-taskmanager"), Some("Task manager"));
     assert_eq!(command_name("/opt/resources/run"), None);
@@ -332,4 +333,17 @@ fn reads_start_time() {
     assert_eq!(start_time("Startup finished in 5.0s (firmware) + 1.9s (userspace) = 18.548s \nx").as_deref(), Some("19 seconds"));
     assert_eq!(start_time("Startup finished in 1s (kernel) = 1min 2.5s").as_deref(), Some("1 min 2 s"));
     assert_eq!(start_time("Bootup is not yet finished"), None);
+}
+
+#[test]
+fn knows_what_has_to_wait() {
+    use crate::leave::*;
+    assert!(can("yes") == Can::Yes && can("challenge") == Can::Yes && can("na") == Can::No && can("no") == Can::No);
+    assert!(["inhibited", "inhibitor-blocked", "challenge-inhibitor-blocked"].iter().all(|a| can(a) == Can::Wait));
+    let i = |what: &str, who: &str, why: &str, mode: &str| (what.to_string(), who.to_string(), why.to_string(), mode.to_string(), 0, 0);
+    let all = [i("shutdown:sleep", "apt", "Installing updates", "block"), i("sleep", "UPower", "Pause", "delay"), i("handle-power-key", "pm", "", "block"), i("sleep", "VM", "", "block-weak")];
+    assert_eq!(blockers(&all, "sleep"), ["apt: Installing updates", "VM"]);
+    assert_eq!(blockers(&all, "shutdown"), ["apt: Installing updates"]);
+    assert_eq!(people("root:x:0:0::/root:/bin/bash\na:x:1000:1000::/home/a:/bin/zsh\nb:x:1001:1001::/b:/usr/sbin/nologin\nnobody:x:65534:65534::/:/usr/sbin/nologin"), 1);
+    assert_eq!((Way::from_id("restart"), Way::from_id("x")), (Some(Way::Restart), None));
 }

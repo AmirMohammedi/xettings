@@ -196,17 +196,18 @@ impl StartupPage {
         let (_, forget) = button_row(&g, "Forget the saved session", "Start with an empty desktop next time", "Forget");
         let g = base.group("Leave", "");
         let flow = ui::grid(2, 3);
-        for (title, icon, cmd, question) in [
-            ("Lock", "system-lock-screen-symbolic", &["xflock4"][..], ""), ("Sleep", "weather-clear-night-symbolic", &["xfce4-session-logout", "--suspend"], ""),
-            ("Log out", "system-log-out-symbolic", &["xfce4-session-logout", "--logout"], "Log out now?"),
-            ("Restart", "system-reboot-symbolic", &["xfce4-session-logout", "--reboot"], "Restart now?"),
-            ("Shut down", "system-shutdown-symbolic", &["xfce4-session-logout", "--halt"], "Shut down now?")] {
+        for (title, icon, way, question) in [
+            ("Lock", "system-lock-screen-symbolic", "lock", ""), ("Sleep", "weather-clear-night-symbolic", "sleep", ""),
+            ("Log out", "system-log-out-symbolic", "logout", "Log out now?"),
+            ("Restart", "system-reboot-symbolic", "restart", "Restart now?"),
+            ("Shut down", "system-shutdown-symbolic", "shutdown", "Shut down now?")] {
             let card = ui::link_card(title, icon, title);
             let h = host.clone();
             card.connect_clicked(move |_| {
-                if question.is_empty() { return h.launch(cmd) }
+                let go = |h: &Host| h.launch(&[&sys::app_file(), "--leave", way]);
+                if question.is_empty() { return go(&h) }
                 let x = h.clone();
-                confirm(&h.win, question, "Save your work first.", title, move || x.launch(cmd));
+                confirm(&h.win, question, "Save your work first.", title, move || go(&x));
             });
             ui::put(&flow, &card);
             base.find(title, &card);

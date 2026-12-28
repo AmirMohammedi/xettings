@@ -51,6 +51,7 @@ Resources is a separate app, not part of Xettings. On Kali: `sudo apt install re
 | Keyboard, Mouse and Touchpad | **Keyboard**, **Mouse and touchpad** |
 | Time and Date, Users and Groups, Session and Startup | **Time and region**, **Users and groups**, **Session and startup** |
 | Task Manager | **System**: one button, next to processor and memory use |
+| Log Out window | **Power menu**, which says what is blocking instead of graying buttons |
 | Clipboard manager | <kbd>Super</kbd>+<kbd>V</kbd> |
 | A terminal, to share your Wi-Fi | **Hotspot**: one switch and a QR code |
 
@@ -85,9 +86,11 @@ A few things still open XFCE's own windows, such as notifications, default apps,
 | <img src="docs/icons/apps.svg" width="36" alt=""> | **Apps** | Search, open and uninstall. Shows what else would be removed, and refuses what the desktop needs |
 | <img src="docs/icons/storage.svg" width="36" alt=""> | **Storage** | See what fills the disk, clean up, find large files, open and eject USB drives |
 | <img src="docs/icons/system.svg" width="36" alt=""> | **System** | Updates, firmware, computer details, a button for the task manager, links to other settings |
+| <img src="docs/icons/startup.svg" width="36" alt=""> | **Power menu** | Lock, sleep, hibernate, log out, restart and shut down, by mouse or with one key |
 | <img src="docs/icons/clipboard.svg" width="36" alt=""> | **Clipboard history** | <kbd>Super</kbd>+<kbd>V</kbd> shows copied texts and pictures. Kept only until you log out, except texts you pin |
 
 - **Safe screen changes:** a new resolution goes back by itself after 15 seconds unless you keep it.
+- **No gray buttons:** when a program blocks sleep or shutdown, the power menu names it. If an app takes long to close, you can choose not to wait.
 - **Smooth theme changes:** the whole desktop fades from the old look to the new one.
 - **Opens at once:** one small program waits in the background from login.
 
@@ -98,6 +101,8 @@ They follow light mode, dark mode and your color.
 
 <div align="center">
 <img src="docs/screenshots/menus.png" width="900" alt="Wi-Fi, Bluetooth, sound and battery menus, in dark and light">
+
+<img src="docs/screenshots/leave.png" width="900" alt="Power menu: lock, sleep, hibernate, log out, restart and shut down">
 </div>
 
 ### Screenshots
@@ -211,7 +216,8 @@ Run it as yourself, not with `sudo`. It asks for your password only to install m
 ```
 
 This replaces the network, volume and battery icons in the first panel, and connects the volume and media keys and
-<kbd>Super</kbd>+<kbd>V</kbd>. Keys that already do something else are left alone. `./panel-icons.sh --undo` brings the old icons back.
+<kbd>Super</kbd>+<kbd>V</kbd>. It also puts the power menu in place of XFCE's log out button, in the applications menu, and on
+<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Del</kbd>. The laptop's power button still belongs to XFCE's power manager. Keys that already do something else are left alone. `./panel-icons.sh --undo` brings the old icons back.
 
 ### Extras
 
@@ -251,6 +257,7 @@ The program is installed as `~/.local/share/xettings/xettings`. It can also be u
 |---|---|
 | `xettings display` | Opens a page: `home`, `wifi`, `bluetooth`, `hotspot`, `appearance`, `display`, `sound`, `power`, `keyboard`, `mouse`, `region`, `users`, `startup`, `apps`, `storage`, `system` |
 | `xettings --menu wifi` | Opens a menu: `wifi`, `bluetooth`, `hotspot`, `sound`, `battery`, `clipboard` |
+| `xettings --leave` | Opens the power menu. Add `lock`, `sleep`, `hibernate`, `switch`, `logout`, `restart` or `shutdown` to do it straight away |
 | `xettings --look dark teal` | Changes the look: `light`, `dark` or `auto`, and a color if you like |
 | `xettings --volume up` | `up`, `down`, `mute`, `mic` |
 | `xettings --media play` | `play`, `next`, `previous`, `stop` |
@@ -314,6 +321,7 @@ cargo test                             # quick checks
 | Path | What it is |
 |---|---|
 | `src/app.rs`, `window.rs`, `menu.rs` | Background program, Settings window, top bar menus |
+| `src/leave.rs` | The power menu |
 | `src/bar.rs` | Top bar icons, volume and media keys |
 | `src/wifi.rs`, `bluetooth.rs`, `display.rs`, … | One file for each page |
 | `src/theme.rs`, `fade.rs` | Changing the look of the desktop |

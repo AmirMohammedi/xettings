@@ -172,7 +172,7 @@ pub fn window_action(name: &str) -> String {
 
 /// A name for well-known commands. The first that fits counts.
 pub fn command_name(cmd: &str) -> Option<&'static str> {
-    const NAMES: [(&str, &str); 31] = [("--menu clipboard", "Clipboard history"), ("--volume up", "Volume up"), ("--volume down", "Volume down"),
+    const NAMES: [(&str, &str); 32] = [("--leave", "Power menu"), ("--menu clipboard", "Clipboard history"), ("--volume up", "Volume up"), ("--volume down", "Volume down"),
         ("--volume mute", "Mute"), ("--volume mic", "Mute the microphone"), ("--media play", "Play or pause"), ("--media next", "Next track"),
         ("--media previous", "Previous track"), ("--media stop", "Stop playing"), ("--launch FileManager", "Files"), ("--launch TerminalEmulator", "Terminal"),
         ("--launch WebBrowser", "Web browser"), ("--launch MailReader", "Email"), ("screenshooter --window --clipboard", "Copy a picture of the window"),

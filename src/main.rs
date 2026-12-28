@@ -2,6 +2,7 @@
 //!
 //! xettings [home|wifi|bluetooth|hotspot|appearance|display|sound|power|keyboard|mouse|region|users|startup|apps|storage|system]
 //! xettings --menu wifi|bluetooth|hotspot|sound|battery|clipboard   a menu of the top bar, or Win+V
+//! xettings --leave [lock|sleep|hibernate|switch|logout|restart|shutdown]   the power menu, or straight away
 //! xettings --wifi-menu --ready     starts the program without showing anything
 //! xettings --volume up|down|mute|mic, --media play|next|previous|stop   for the keyboard
 //! xettings --look light|dark|auto [COLOR]   changes the look without opening anything
@@ -20,6 +21,7 @@ mod fade;
 mod home;
 mod hotspot;
 mod keyboard;
+mod leave;
 mod menu;
 mod mouse;
 mod power;
