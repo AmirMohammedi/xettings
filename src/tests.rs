@@ -218,6 +218,8 @@ fn looks() {
     assert_eq!(recolor("a #3281EA b #1A73E8 c rgba(50, 129, 234, 0.2)", "teal"), "a #2795a9 b #1a8294 c rgba(39, 149, 169, 0.2)");
     assert_eq!(set_lines("[A]\nx=1\ny = 2\nz=3", &[("x", "9".into()), ("y", "8".into())]), "[A]\nx=9\ny=8\nz=3\n");
     assert_eq!(["Orchis-Light-Purple", "Kali-Teal-Dark", "Orchis-Dark"].map(read_name), [(false, "purple"), (true, "teal"), (true, "blue")]);
+    assert!(["Orchis-Dark", "Orchis-Light-Purple", "Kali-Teal-Dark", "Kali-Dark-xHiDPI"].iter().all(|t| ours(t)));
+    assert!(["Aerobird", "Default", "Adwaita-dark", "Orchis-Dark-Compact", "Orchis", "Kali-", ""].iter().all(|t| !ours(t)));
     assert_eq!([0.0, 0.5, 1.0].map(crate::fade::left), [1.0, 0.5, 0.0]);
     assert_eq!(parse_font("JetBrains Mono 10"), ("JetBrains Mono".into(), 10));
 }

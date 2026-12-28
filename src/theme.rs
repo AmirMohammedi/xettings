@@ -61,6 +61,22 @@ pub fn read_name(theme: &str) -> (bool, &'static str) {
     (low.contains("dark"), low.split('-').find_map(|w| ACCENTS.iter().find(|a| a.0 == w)).map_or("blue", |a| a.0))
 }
 
+/// Is this one of the themes that this page picks itself?
+pub fn ours(theme: &str) -> bool {
+    let rest = theme.trim_end_matches("-xHiDPI").trim_end_matches("-hdpi");
+    let Some(rest) = rest.strip_prefix("Orchis-").or_else(|| rest.strip_prefix("Kali-")) else { return false };
+    let words: Vec<_> = rest.split('-').collect();
+    let modes = words.iter().filter(|w| ["Light", "Dark"].contains(w)).count();
+    modes == 1 && words.len() <= 2 && words.iter().all(|w| ["Light", "Dark"].contains(w) || ACCENTS.iter().any(|a| capital(a.0) == *w))
+}
+
+/// Themes the person chose somewhere else, for windows or for their borders. A new look would replace them.
+pub fn others() -> Vec<String> {
+    let mut all: Vec<String> = [("xsettings", "/Net/ThemeName"), ("xfwm4", "/general/theme")].iter().filter_map(|(c, p)| xf_get(c, p)).filter(|t| !t.is_empty() && !ours(t)).collect();
+    all.dedup();
+    all
+}
+
 /// The theme's own two blues, in every way it writes them, become the chosen color.
 pub fn recolor(css: &str, accent: &str) -> String {
     let mut out = css.to_string();
@@ -198,7 +214,8 @@ pub fn apply(look: &Look) -> Res<bool> {
 /// With "Automatic": change over in the morning and in the evening.
 pub fn tick() -> Option<(bool, String)> {
     let look = saved();
-    (look.mode == "auto" && look.dark(hour()) != theme_is_dark()).then(|| apply(&look).ok().map(|d| (d, look.accent)))?
+    // Never swap a theme from somewhere else behind the person's back.
+    (look.mode == "auto" && look.dark(hour()) != theme_is_dark() && others().is_empty()).then(|| apply(&look).ok().map(|d| (d, look.accent)))?
 }
 
 // ------------------------------------------------------------------ fonts ---
