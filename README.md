@@ -251,6 +251,9 @@ git pull && ./build.sh && ./install.sh
 
 It also brings your old top bar icons back. Received files, your hotspot settings and installed packages are kept.
 
+Settings you changed in the app, such as the theme, fonts, wallpaper and screens, belong to XFCE and stay as they are.
+Where the app kept a copy of an older file (`.bak`), the script lists it, so you can put it back yourself.
+
 ## Usage
 
 Xettings is called **Settings** in the applications menu. Open it there, or click an icon in the top bar. <kbd>Ctrl</kbd>+<kbd>F</kbd> searches all settings.
