@@ -253,6 +253,9 @@ fn reads_shortcuts() {
     assert_eq!(window_action("move_window_prev_workspace_key"), "Move window previous workspace");
     assert_eq!(media_name("AudioRaiseVolume"), "Raise Volume");
     assert_eq!(command_name("/usr/share/kali-themes/xfce4-screenshooter --region --clipboard"), Some("Copy a picture of an area"));
+    assert_eq!(command_name("resources"), Some("Task manager"));
+    assert_eq!(command_name("/usr/bin/xfce4-taskmanager"), Some("Task manager"));
+    assert_eq!(command_name("/opt/resources/run"), None);
 }
 
 #[test]

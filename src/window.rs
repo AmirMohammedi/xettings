@@ -266,7 +266,8 @@ impl SettingsWindow {
             let all = format!("{} {}", x.0, x.2).to_lowercase();
             words.iter().all(|w| all.contains(w))
         }).collect();
-        hits.sort_by_key(|x| (!x.0.to_lowercase().starts_with(words[0]), x.1 == "home"));
+        // Settings come before installed apps with the same name.
+        hits.sort_by_key(|x| (!x.0.to_lowercase().starts_with(words[0]), x.1 == "home", x.1 == "apps" && x.2 != "Page"));
         let mut seen = HashSet::new();
         for (title, name, place, target) in hits {
             if seen.len() >= 12 || !seen.insert((title.clone(), name)) {

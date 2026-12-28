@@ -181,6 +181,7 @@ pub fn command_name(cmd: &str) -> Option<&'static str> {
         ("xflock4", "Lock"), ("session-logout", "Log out menu"), ("popup-whiskermenu", "App menu"), ("popup-applicationsmenu", "App menu"), ("xfrun4", "Run a command"),
         ("appfinder", "Find an app"), ("taskmanager", "Task manager"), ("display-settings --minimal", "Switch screens"), ("xkill", "Force a window to close"),
         ("pkexec x-terminal-emulator", "Terminal as administrator"), ("find-cursor", "Find the pointer"), ("calc", "Calculator")];
+    if program(cmd) == "resources" { return Some("Task manager") }
     NAMES.iter().find(|n| cmd.contains(n.0)).map(|n| n.1)
 }
 
@@ -446,7 +447,7 @@ impl KeyboardPage {
             rows.take().iter().for_each(|r| e.remove(r));
             let mut all: Vec<Shortcut> = self.shortcuts.borrow().iter().filter(|s| s.owner == owner).cloned().collect();
             all.sort_by_cached_key(|s| s.title().to_lowercase());
-            e.set_subtitle(&format!("{} shortcuts", all.len()));
+            e.set_subtitle(&format!("{} shortcut{}", all.len(), if all.len() == 1 { "" } else { "s" }));
             let new: Vec<adw::ActionRow> = all.into_iter().map(|s| self.shortcut_row(s)).collect();
             new.iter().for_each(|r| e.add_row(r));
             rows.replace(new);

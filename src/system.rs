@@ -92,6 +92,16 @@ impl SystemPage {
                 s
             });
         base.group("", "").add(&flow);
+        // The newer one first; XFCE's own is on most systems.
+        if let Some(program) = ["resources", "xfce4-taskmanager"].into_iter().find(|p| sys::has(p)) {
+            let tasks = row("Task manager", "See what uses your computer, and close stuck apps");
+            tasks.add_prefix(&ui::badge("power-profile-performance-symbolic", "system", true));
+            let open = ui::text_button("Open");
+            tasks.add_suffix(&open);
+            let h = host.clone();
+            open.connect_clicked(move |_| h.launch(&[program]));
+            base.group("", "").add(&tasks);
+        }
 
         let g = base.group("Updates", "");
         let updates = row("System updates", "Your system and apps");
