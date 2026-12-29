@@ -218,6 +218,8 @@ fn looks() {
     assert_eq!(recolor("a #3281EA b #1A73E8 c rgba(50, 129, 234, 0.2)", "teal"), "a #2795a9 b #1a8294 c rgba(39, 149, 169, 0.2)");
     assert_eq!(set_lines("[A]\nx=1\ny = 2\nz=3", &[("x", "9".into()), ("y", "8".into())]), "[A]\nx=9\ny=8\nz=3\n");
     assert_eq!(["Orchis-Light-Purple", "Kali-Teal-Dark", "Orchis-Dark"].map(read_name), [(false, "purple"), (true, "teal"), (true, "blue")]);
+    assert!(["Orchis-Dark", "Orchis-Light-Purple", "Kali-Teal-Dark", "Kali-Dark-xHiDPI"].iter().all(|t| ours(t)));
+    assert!(["Aerobird", "Default", "Adwaita-dark", "Orchis-Dark-Compact", "Orchis", "Kali-", ""].iter().all(|t| !ours(t)));
     assert_eq!([0.0, 0.5, 1.0].map(crate::fade::left), [1.0, 0.5, 0.0]);
     assert_eq!(parse_font("JetBrains Mono 10"), ("JetBrains Mono".into(), 10));
 }
@@ -360,8 +362,24 @@ fn says_what_is_new() {
     let list = serde_json::json!([r("v2.1.0", "old", false), r("v2.10.0", "b", false), r("v2.3.0", "a", false), r("v3.0.0", "trial", true)]);
     assert_eq!(News::read(&list, "2.2.0").0, [("2.10.0".to_string(), "b".to_string()), ("2.3.0".into(), "a".into())]);
     assert_eq!(News::read(&list, "2.10.0").newest(), None);
+    let sum = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  a.tar.gz";
+    assert!(crate::update::same(b"abc", sum) && !crate::update::same(b"abd", sum) && !crate::update::same(b"abc", "") && !crate::update::same(b"abc", &sum[1..]));
     assert_eq!(News::read(&serde_json::Value::Null, "1.0.0").newest(), None);
     assert_eq!(lines("- **Fast & new:** press `a`\r\n\r\nMore\n**Install or update** (64-bit)\n- hidden"), ["•  <b>Fast &amp; new:</b> press <tt>a</tt>", "More"]);
     assert_eq!(lines("- 2 ** 3 <b>"), ["•  2 ** 3 &lt;b&gt;"]);
     assert_eq!(lines("**a `b** c`"), ["**a `b** c`"]);
+}
+
+#[test]
+fn screensaver_and_lock() {
+    use crate::power::Away;
+    let read = |set: &[(&str, &str)]| {
+        let set: Vec<(String, String)> = set.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let a = Away::read(|k| set.iter().find(|s| s.0 == k).map(|s| s.1.clone()));
+        (a.on, a.start, a.lock)
+    };
+    assert_eq!(read(&[]), (true, 5, true));
+    assert_eq!(read(&[("/saver/enabled", "false")]), (false, 5, false));   // nothing locks by itself then
+    assert_eq!(read(&[("/saver/idle-activation/delay", "10"), ("/lock/saver-activation/enabled", "false")]), (true, 10, false));
+    assert_eq!(read(&[("/lock/enabled", "false")]), (true, 5, false));
 }

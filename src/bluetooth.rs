@@ -502,13 +502,13 @@ impl BluetoothPage {
         let fine = |_: &str| Some(None);
         match method {
             "RequestConfirmation" => self.ask(&format!("Is the code {number:06}?"), &format!("Check that {name} shows the same number."), "Pair", None, NO, inv, fine),
-            "RequestAuthorization" => self.ask("Allow pairing?", &format!("{name} wants to pair with this laptop."), "Pair", None, NO, inv, fine),
+            "RequestAuthorization" => self.ask("Allow pairing?", &format!("{name} wants to pair with this computer."), "Pair", None, NO, inv, fine),
             "AuthorizeService" => {
                 let known = self.device(&device).is_some_and(|d| flag(&d, "Paired"));
                 if known {
                     return inv.return_value(None);
                 }
-                self.ask("Allow connection?", &format!("{name} wants to connect to this laptop."), "Allow", None, NO, inv, fine)
+                self.ask("Allow connection?", &format!("{name} wants to connect to this computer."), "Allow", None, NO, inv, fine)
             }
             "RequestPinCode" => self.ask("Enter the PIN", &format!("Type the PIN for {name} (often 0000 or 1234)."), "Pair", Some(gtk::InputPurpose::FreeForm), NO, inv,
                                          |t| (!t.is_empty()).then(|| Some((t,).to_variant()))),

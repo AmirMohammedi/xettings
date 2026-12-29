@@ -93,7 +93,7 @@ impl Page for HotspotPage {
 impl HotspotPage {
     pub fn new(host: &Rc<Host>) -> Rc<Self> {
         let base = Base::new(host);
-        let power = Toggle::new(&base.group("", ""), "Hotspot", "Share this laptop's internet over Wi-Fi").top("network-wireless-hotspot-symbolic", "hotspot");
+        let power = Toggle::new(&base.group("", ""), "Hotspot", "Share this computer's internet over Wi-Fi").top("network-wireless-hotspot-symbolic", "hotspot");
         let spin = adw::Spinner::new();
         spin.set_visible(false);
         power.row.add_suffix(&spin);

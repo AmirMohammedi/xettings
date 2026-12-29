@@ -3,7 +3,7 @@
 use crate::leave::{Leave, Way};
 use crate::menu::MenuWindow;
 use crate::core::in_thread;
-use crate::{appearance, bar, theme, ui};
+use crate::{appearance, bar, theme, ui, update};
 use crate::window::{SettingsWindow, PAGES};
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -60,6 +60,12 @@ pub fn run() -> glib::ExitCode {
             state.menu().toggle(args.get(i + 1).map(|a| a.as_str()).unwrap_or("wifi"));
         } else if has("--wifi-menu") {
             state.menu().toggle("wifi");
+        } else if has("--updated") {
+            in_thread(update::tidy, |_| {});
+            let s = state.settings();
+            s.open(None);
+            s.host.toast(concat!("Updated to Xettings ", env!("CARGO_PKG_VERSION")));
+            state.menu().warm_up();
         } else {
             state.settings().open(args.first().map(|a| a.as_str()).filter(|a| PAGES.iter().any(|p| p.0 == *a)));
         }

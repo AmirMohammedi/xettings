@@ -46,6 +46,7 @@ Resources is a separate app, not part of Xettings. On Kali: `sudo apt install re
 | Bluetooth Manager (Blueman) | **Bluetooth**, with file sharing and history |
 | Volume Control (`pavucontrol`) | **Sound**, with a volume for each app |
 | Power Manager | **Power and battery**, with a 24-hour graph |
+| Screensaver preferences | **Power and battery**: on or off, when it starts, and if it locks |
 | Appearance, Desktop and login screen settings | **Appearance**, all on one page |
 | Display | **Display**: drag your screens into place |
 | Keyboard, Mouse and Touchpad | **Keyboard**, **Mouse and touchpad** |
@@ -76,8 +77,8 @@ A few things still open XFCE's own windows, such as notifications, default apps,
 | <img src="docs/icons/hotspot.svg" width="36" alt=""> | **Hotspot** | Share Wi-Fi while staying online, QR code to join, WPA2/WPA3, hidden name, turn off when unused |
 | <img src="docs/icons/appearance.svg" width="36" alt=""> | **Appearance** | Light, dark or automatic mode, 9 colors, wallpapers for the desktop, lock and login screens, fonts, icons |
 | <img src="docs/icons/display.svg" width="36" alt=""> | **Display** | Several screens by drag and drop, resolution, refresh rate, rotation, size, night light |
-| <img src="docs/icons/sound.svg" width="36" alt=""> | **Sound** | Choose speakers and microphone, set the volume of each app |
-| <img src="docs/icons/power.svg" width="36" alt=""> | **Power and battery** | 24-hour battery graph, battery health, power modes, sleep times, automatic power saver at 20% |
+| <img src="docs/icons/sound.svg" width="36" alt=""> | **Sound** | Choose speakers and microphone, set the volume of each app, hear a soft sound when the volume changes |
+| <img src="docs/icons/power.svg" width="36" alt=""> | **Power and battery** | 24-hour battery graph, battery health, power modes, sleep times, screensaver, automatic power saver at 20% |
 | <img src="docs/icons/keyboard.svg" width="36" alt=""> | **Keyboard** | Add languages, choose the keys that switch between them, show the language in the top bar, key repeat, change and add shortcuts |
 | <img src="docs/icons/mouse.svg" width="36" alt=""> | **Mouse and touchpad** | Speed, scrolling direction, tapping, left-handed, turn the touchpad off while typing or while a mouse is connected |
 | <img src="docs/icons/region.svg" width="36" alt=""> | **Time and region** | Automatic or manual time, time zone, clock format, system language, date and number formats |
@@ -138,15 +139,16 @@ The networks and devices in these pictures are made up.
 
 ### Systems
 
-The installer uses `apt`, so it is for Debian-based systems.
+The installer supports `apt` (Debian-based) and `pacman` (Arch-based) systems.
 
 | System | Works? | Notes |
 |---|---|---|
 | Kali Linux (rolling), XFCE | ✅ Tested | The system it is developed on |
+| Arch Linux / EndeavourOS, XFCE | ✅ Tested | Uses `pacman` for packages, updates, and cleanup (optional: `checkupdates`, `paccache`, `yay`/`paru`) |
 | Debian 13 or newer, XFCE | ❔ Should work, not tested | Debian 13's own Rust is too old: take `cargo` from `trixie-backports`, or use [rustup](https://rustup.rs) |
 | Xubuntu 26.04 or newer | ❔ Should work, not tested | |
 | Debian 12, Xubuntu 24.04, Linux Mint 22 XFCE | ❌ No | Their libadwaita is older than 1.7 |
-| Fedora, Arch, openSUSE and others, XFCE | ❌ Not by itself | No `apt`: you would install the packages yourself, and Apps, updates and package cleaning would not work |
+| Fedora, openSUSE and others, XFCE | ❌ Not by itself | No `apt` or `pacman`: you would install the packages yourself, and Apps, updates and package cleaning would not work |
 
 Tested on one computer so far, a Framework Laptop 13 (AMD). Reports from other computers are welcome.
 
@@ -230,9 +232,11 @@ Both can be taken back with `--undo`.
 
 ### Update
 
-When there is a new version, a notice appears at the bottom of the sidebar. Click it to see what is new and to open the download page.
-**Settings → System → App updates** checks right away. Install it like the first time:
-your settings are kept.
+When there is a new version, a notice appears at the bottom of the sidebar. Click it to see what is new, then **Install update**.
+The app downloads the new version from GitHub, checks the file, installs it and opens again. Your settings are kept, and if anything goes wrong the old version stays.
+**Settings → System → App updates** checks right away.
+
+Version 2.5.0 and older can't do this yet: install the new version like the first time.
 
 If you built it yourself:
 
@@ -247,6 +251,9 @@ git pull && ./build.sh && ./install.sh
 ```
 
 It also brings your old top bar icons back. Received files, your hotspot settings and installed packages are kept.
+
+Settings you changed in the app, such as the theme, fonts, wallpaper and screens, belong to XFCE and stay as they are.
+Where the app kept a copy of an older file (`.bak`), the script lists it, so you can put it back yourself.
 
 ## Usage
 
@@ -265,7 +272,7 @@ The program is installed as `~/.local/share/xettings/xettings`. It can also be u
 
 ## Privacy and safety
 
-- No account, no tracking. The app itself goes online for updates only. Once a day, when you open Settings, it asks GitHub for new versions of the app; nothing about you is sent, and you can turn it off in **System → Look for new versions**. Firmware is checked by `fwupd` when you press the button.
+- No account, no tracking. The app itself goes online for updates only. Once a day, when you open Settings, it asks GitHub for new versions of the app; nothing about you is sent, and you can turn it off in **System → Look for new versions**. A new version is only downloaded when you press **Install update**. Firmware is checked by `fwupd` when you press the button.
 - Clipboard history stays in memory until you log out. Only texts you pin are saved. What a password manager marks as private is skipped.
 - The hotspot switch works without a password for the person at the computer. A small helper with administrator rights
   makes this possible, and all it can do is add or remove the hotspot's Wi-Fi interface. See [`system/`](system).
@@ -323,7 +330,7 @@ cargo test                             # quick checks
 |---|---|
 | `src/app.rs`, `window.rs`, `menu.rs` | Background program, Settings window, top bar menus |
 | `src/leave.rs` | The power menu |
-| `src/news.rs` | The notice about a new version |
+| `src/news.rs`, `update.rs` | The notice about a new version, and installing it |
 | `src/bar.rs` | Top bar icons, volume and media keys |
 | `src/wifi.rs`, `bluetooth.rs`, `display.rs`, … | One file for each page |
 | `src/theme.rs`, `fade.rs` | Changing the look of the desktop |

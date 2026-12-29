@@ -15,6 +15,7 @@ pub struct State {
     look: Look,
     desk: String,
     lock: String,
+    can_split: bool,
     fill: i32,
     pictures: Vec<String>,
     fonts: [(String, i32); 2],
@@ -63,7 +64,7 @@ impl Page for AppearancePage {
                     pictures.insert(0, cur.clone());
                 }
             }
-            Ok(State { look: theme::saved(), desk, lock, fill: theme::fill_now(&screens), pictures,
+            Ok(State { look: theme::saved(), desk, lock, can_split: theme::can_split(), fill: theme::fill_now(&screens), pictures,
                        fonts: [theme::font("/Gtk/FontName"), theme::font("/Gtk/MonospaceFontName")], icons: theme::icon_sets(),
                        pointer: xf_get("xsettings", "/Gtk/CursorThemeSize").and_then(|s| s.parse().ok()).unwrap_or(24) })
         })
@@ -85,6 +86,10 @@ impl Page for AppearancePage {
         self.pointer.set((0..POINTER.len()).min_by_key(|i| (POINTER[*i].0 - s.pointer).abs()));
         if self.thumbs.borrow().iter().map(|t| &t.0).ne(s.pictures.iter()) {
             self.fill_flow(&s.pictures);
+        }
+        self.place.set_visible(s.can_split);
+        if !s.can_split {
+            self.place.set_active_name(Some("both"));
         }
         self.shown.replace((s.desk, s.lock));
         self.mark();
@@ -206,7 +211,7 @@ impl AppearancePage {
         let me = self.clone();
         reset.connect_clicked(move |_| {
             let m = me.clone();
-            confirm(&me.base.host.win, "Start over?", "Mode, color, fonts and icons go back to how they were set up.", "Reset", move || {
+            confirm(&me.base.host.win, "Start over?", "Theme, mode, color, fonts and icons go back to how they were set up.", "Reset", move || {
                 m.look_with(|l| *l = Look { mode: "dark".into(), accent: "blue".into(), icons: "Papirus".into() },
                             || { theme::set_font(true, "JetBrains Mono", 10)?; theme::set_font(false, "JetBrains Mono", 10) });
             });
@@ -214,7 +219,22 @@ impl AppearancePage {
     }
 
     fn look(self: &Rc<Self>, change: impl FnOnce(&mut Look) + Send + 'static) {
-        self.look_with(change, || Ok(()));
+        let me = self.clone();
+        in_thread(theme::others, move |others| {
+            if others.is_empty() {
+                return me.look_with(change, || Ok(()));
+            }
+            let text = format!("You use {}. This change uses the theme of Settings instead, for windows and their borders. You can choose yours again in XFCE's own Appearance and Window Manager settings.", others.join(" and "));
+            let d = adw::AlertDialog::new(Some("Replace your theme?"), Some(&text));
+            d.add_responses(&[("no", "Keep mine"), ("yes", "Replace")]);
+            d.set_response_appearance("yes", adw::ResponseAppearance::Destructive);
+            let (p, change) = (me.clone(), Cell::new(Some(change)));
+            d.connect_response(None, move |_, r| match change.take() {
+                Some(c) if r == "yes" => p.look_with(c, || Ok(())),
+                _ => p.refresh(), // the buttons show the old choice again
+            });
+            d.present(Some(&me.base.host.win));
+        });
     }
 
     fn look_with(self: &Rc<Self>, change: impl FnOnce(&mut Look) + Send + 'static, more: impl FnOnce() -> Res<()> + Send + 'static) {

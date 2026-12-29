@@ -201,7 +201,10 @@ impl HomePage {
         let p = me.clone();
         me.sound.connect(move |on| p.act(move || sys::sh(&["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", if on { "0" } else { "1" }]).map(|_| ()), None), open("sound"));
         me.bright.connect(|v| in_thread(move || sys::set_brightness(v), |_| {}));
-        me.volume.connect(|v| in_thread(move || sys::set_volume("@DEFAULT_AUDIO_SINK@", v), |_| {}));
+        me.volume.connect(|v| {
+            crate::sound::ding_soon();
+            in_thread(move || sys::set_volume("@DEFAULT_AUDIO_SINK@", v), |_| {})
+        });
         let p = me.clone();
         glib::timeout_add_seconds_local(5, move || {
             let h = &p.base.host;

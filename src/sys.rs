@@ -451,6 +451,13 @@ pub fn history_runs(mut points: Vec<Point>) -> Vec<Vec<Point>> {
 pub const PM: &str = "xfce4-power-manager";
 pub const PMB: &str = "/xfce4-power-manager/";
 
+/// None when UPower doesn't answer.
+pub fn has_lid() -> Option<bool> {
+    let up = "org.freedesktop.UPower";
+    let v = call(gio::BusType::System, up, "/org/freedesktop/UPower", "org.freedesktop.DBus.Properties", "Get", Some(&(up, "LidIsPresent").to_variant())).ok()?;
+    v.child_value(0).as_variant()?.get()
+}
+
 pub fn profile() -> String {
     if has("powerprofilesctl") { try_sh(&["powerprofilesctl", "get"]).trim().to_string() } else { String::new() }
 }
@@ -721,6 +728,11 @@ pub fn wifi_rescan() {
     try_sh(&["nmcli", "dev", "wifi", "rescan"]);
 }
 
+/// Search, and wait until the search is over.
+pub fn wifi_search() {
+    try_sh(&["nmcli", "dev", "wifi", "list", "--rescan", "yes"]);
+}
+
 pub fn wifi_up(ssid: &str, saved: &[String]) -> Res<()> {
     let mut err = String::new();
     for u in saved {
@@ -789,16 +801,18 @@ pub struct Prefs {
     pub saver: bool,
     /// Look for a newer version of this app once a day.
     pub news: bool,
+    /// A short sound when the volume changes.
+    pub ding: bool,
 }
 
 pub fn prefs() -> Prefs {
     let d = load_json(&config("xettings.json"));
     Prefs { band: d["band"].as_str().unwrap_or("auto").into(), autooff: d["autooff"].as_i64().unwrap_or(0), saver: d["saver"].as_bool().unwrap_or(true),
-            news: d["news"].as_bool().unwrap_or(true) }
+            news: d["news"].as_bool().unwrap_or(true), ding: d["ding"].as_bool().unwrap_or(true) }
 }
 
 pub fn save_prefs(p: &Prefs) -> Res<()> {
-    write_file(&config("xettings.json"), &json!({"band": p.band, "autooff": p.autooff, "saver": p.saver, "news": p.news}).to_string())
+    write_file(&config("xettings.json"), &json!({"band": p.band, "autooff": p.autooff, "saver": p.saver, "news": p.news, "ding": p.ding}).to_string())
 }
 
 /// The card uses one channel at a time, so follow the current Wi-Fi if any.
@@ -863,14 +877,23 @@ pub fn check_details(ssid: &str, psk: &str) -> Option<&'static str> {
 
 /// Password goes through stdin so it never shows in the process list.
 pub fn hotspot_set(ssid: &str, psk: &str) -> Res<()> {
+    let old_ssid = hotspot_get().ok().map(|(s, _)| s);
     sh(&["nmcli", "con", "modify", CON, "802-11-wireless.ssid", ssid])?;
     let cmd = ["nmcli", "con", "edit", CON];
     let text = format!("set 802-11-wireless-security.psk {psk}\nsave\nquit\n");
-    checked(&cmd, exec(&cmd, Some(text), 45)?)?;
-    if hotspot_get()? != (ssid.to_string(), psk.to_string()) {
-        return Err("The new name or password could not be saved".into());
+    let res = exec(&cmd, Some(text), 45).and_then(|o| checked(&cmd, o)).and_then(|_| {
+        if hotspot_get()? != (ssid.to_string(), psk.to_string()) {
+            Err("The new name or password could not be saved".into())
+        } else {
+            Ok(())
+        }
+    });
+    if res.is_err() {
+        if let Some(old) = old_ssid.filter(|o| o != ssid) {
+            let _ = sh(&["nmcli", "con", "modify", CON, "802-11-wireless.ssid", &old]);
+        }
     }
-    Ok(())
+    res
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1298,7 +1321,7 @@ pub fn parse_audio(dump: &Value) -> Sound {
         match p["media.class"].as_str() {
             Some("Audio/Sink") => s.sinks.push(a),
             Some("Audio/Source") => s.sources.push(a),
-            Some("Stream/Output/Audio") if !a.name.contains("speech-dispatcher") => s.apps.push(a),
+            Some("Stream/Output/Audio") if p["media.role"] != "event" && !a.name.contains("speech-dispatcher") => s.apps.push(a),
             _ => {}
         }
     }
@@ -1311,6 +1334,19 @@ pub fn sound_state() -> Res<Sound> {
 
 pub fn set_volume(target: &str, v: f64) -> Res<()> {
     sh(&["wpctl", "set-volume", target, &format!("{:.2}", v / 100.0)]).map(|_| ())
+}
+
+/// Let the person hear how loud it is now. Without PipeWire's player there is just no sound.
+pub fn ding() {
+    let f = glib::user_runtime_dir().join("xettings/volume.wav");
+    // The file's age also says when it was last played: a key held down shouldn't pile up sounds.
+    if !prefs().ding || std::fs::metadata(&f).and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e.as_millis() < 110)) {
+        return;
+    }
+    if let Some(d) = f.parent() { let _ = std::fs::create_dir_all(d); }
+    if std::fs::write(&f, include_bytes!("../data/volume.wav")).is_ok() {
+        let _ = launch(&["pw-play", "--media-role=event", &f.to_string_lossy()]);
+    }
 }
 
 // ------------------------------------------------------- Bluetooth files ---
@@ -1413,7 +1449,7 @@ pub fn terminal(script: &str) -> Res<()> {
     if has("qterminal") {
         return launch(&["qterminal", "-e", &format!("bash {}", shell_quote(&f))]);
     }
-    for term in ["alacritty", "kitty", "konsole", "xterm", "x-terminal-emulator"] {
+    for term in ["x-terminal-emulator", "alacritty", "kitty", "konsole", "xterm"] {
         if has(term) {
             return launch(&[term, "-e", "bash", &f]);
         }
@@ -1577,9 +1613,10 @@ pub fn open_app(id: &str) -> Res<()> {
 
 /// Without these the computer, the desktop or this program stops working.
 pub fn needed(package: &str) -> bool {
-    const NAMES: [&str; 41] = ["apt", "dpkg", "sudo", "systemd", "bash", "pkexec", "polkitd", "mate-polkit", "lightdm", "lightdm-gtk-greeter", "xserver-xorg-core",
+    const NAMES: [&str; 45] = ["apt", "dpkg", "sudo", "systemd", "bash", "pkexec", "polkitd", "mate-polkit", "lightdm", "lightdm-gtk-greeter", "xserver-xorg-core",
         "xserver-xorg-video-amdgpu", "xfce4", "xfce4-session", "xfce4-panel", "xfce4-settings", "xfwm4", "xfdesktop4", "kali-desktop-xfce", "kali-desktop-core",
         "network-manager", "pipewire", "wireplumber", "libgtk-4-1", "libadwaita-1-0", "qterminal",
+        "base", "mesa", "linux-firmware", "mkinitcpio",
         "pacman", "glibc", "linux", "linux-zen", "linux-lts", "linux-hardened", "xorg-server", "xfdesktop", "networkmanager",
         "gtk4", "libadwaita", "polkit", "xfce4-terminal", "grub", "systemd-libs"];
     NAMES.contains(&package) || ["linux-image-", "firmware-", "grub-", "fprintd"].iter().any(|p| package.starts_with(p))
@@ -1593,7 +1630,7 @@ pub fn parse_removal(text: &str) -> Vec<String> {
 /// What would go with a package. Nothing is changed.
 pub fn removal(package: &str) -> Res<Vec<String>> {
     let (o, gone) = if is_arch() {
-        let o = exec(&["pacman", "-Rcs", "--print-format", "%n", "--", package], None, 60)?;
+        let o = exec(&["pacman", "-Rs", "--print-format", "%n", "--", package], None, 60)?;
         let gone: Vec<String> = o.out.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
         (o, gone)
     } else {
@@ -1649,7 +1686,7 @@ pub fn uninstall(package: &str, agreed: &[String]) -> Res<()> {
         return Err("Something changed meanwhile. Please try again.".into());
     }
     if is_arch() {
-        as_admin(&["pacman", "-Rcs", "--noconfirm", "--", package])
+        as_admin(&["pacman", "-Rs", "--noconfirm", "--", package])
     } else {
         as_admin(&["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "remove", "-y", "--", package])
     }

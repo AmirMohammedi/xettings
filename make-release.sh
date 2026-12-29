@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1) arch=$(uname -m)
 name=xettings-$v-$arch
 # Without the builder's own folder names inside the program. In its own target folder, so normal builds stay quick.
-RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=$PWD=/xettings" CARGO_TARGET_DIR=target/dist cargo build --release --locked
+RUSTFLAGS="--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo --remap-path-prefix=$PWD=/xettings" CARGO_TARGET_DIR=target/dist XETTINGS_READY=1 cargo build --release --locked
 rm -rf "dist/${name:?}"
 mkdir -p "dist/$name/bin"
 install -m755 target/dist/release/xettings "dist/$name/bin/"
