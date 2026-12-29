@@ -19,6 +19,25 @@ kind() { xfconf-query -c $C -p "/plugins/plugin-$1" 2>/dev/null || true; }
 strings() { local a=() i; for i in "${@:2}"; do a+=(-t string -s "$i"); done; xfconf-query -c $C -p "$1" -n -a "${a[@]}"; }
 key() { xfconf-query -c $K -p "/commands/custom/$1" "${@:2}" 2>/dev/null; }
 
+# Newer versions of the "Generic Monitor" plugin keep their settings in xfconf. Items that still have theirs in the
+# old file, such as Kali's VPN address, would show "(genmon)XXX" after the restart, so their settings move along.
+restart() {
+  local i f k v
+  for i in $(xfconf-query -c $C -p $P | grep -E '^[0-9]+$'); do
+    f=${XDG_CONFIG_HOME:-$HOME/.config}/xfce4/panel/genmon-$i.rc
+    [ "$(kind "$i")" = genmon ] && [ -s "$f" ] && [ -z "$(kind "$i/command")" ] || continue
+    while IFS='=' read -r k v; do
+      case $k in
+        Command) set -- command string "$v" ;; Font) set -- font string "$v" ;; Text) set -- text string "$v" ;;
+        UpdatePeriod) set -- update-period int "$v" ;; UseLabel) set -- use-label bool "$([ "$v" = 1 ] && echo true || echo false)" ;;
+        *) continue ;;
+      esac
+      [ -z "$3" ] || xfconf-query -c $C -p "/plugins/plugin-$i/$1" -n -t "$2" -s "$3" || true
+    done < "$f"
+  done
+  xfce4-panel -r
+}
+
 if [ "${1:-}" = --undo ]; then
   if [ -s "$old" ]; then read -ra back < "$old"
   else back=(); for i in "${ids[@]}"; do [ -n "${cmd[$i]:-}" ] || back+=("$i"); done; fi
@@ -38,7 +57,7 @@ if [ "${1:-}" = --undo ]; then
   if [ -s "$applet" ]; then show=$(< "$applet"); elif [[ " ${ids[*]} " == *" 208 "* ]]; then show=true; else show=""; fi
   if [ -n "$show" ] && [[ " ${back[*]} " != *" 208 "* ]]; then gsettings set org.gnome.nm-applet show-applet "$show" 2>/dev/null || true; fi
   rm -f "$old" "$applet"
-  xfce4-panel -r
+  restart
   exit
 fi
 
@@ -109,4 +128,4 @@ for k in "${keys[@]}"; do   # keys that already do something else are left alone
   [ -n "$(key "${k%%:*}")" ] || key "${k%%:*}" -n -t string -s "$dir/xettings ${k#*:}"
 done
 gsettings set org.gnome.nm-applet show-applet false 2>/dev/null || true
-xfce4-panel -r
+restart

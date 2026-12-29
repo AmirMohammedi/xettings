@@ -7,4 +7,3 @@ Icon=bluetooth
 Terminal=false
 Categories=Settings;HardwareSettings;
 Keywords=bluetooth;headphones;mouse;keyboard;pair;
-StartupWMClass=io.github.amirmohammedi.Xettings

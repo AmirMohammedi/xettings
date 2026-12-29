@@ -7,4 +7,3 @@ Icon=network-wireless-hotspot
 Terminal=false
 Categories=Settings;HardwareSettings;
 Keywords=hotspot;wifi;share;internet;
-StartupWMClass=io.github.amirmohammedi.Xettings

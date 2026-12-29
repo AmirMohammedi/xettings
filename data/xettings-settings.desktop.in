@@ -7,3 +7,4 @@ Icon=preferences-system
 Categories=Settings;
 Keywords=wifi;bluetooth;hotspot;display;screen;brightness;night light;sound;volume;power;battery;update;firmware;keyboard;language;layout;shortcut;mouse;touchpad;time;date;clock;region;users;password;groups;startup;autostart;
 StartupNotify=true
+StartupWMClass=xettings
