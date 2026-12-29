@@ -11,14 +11,14 @@ menu=$HOME/.local/share/applications
 # System part: only when something is missing or changed.
 helper=/usr/local/libexec/hotspot-interface
 policy=/usr/share/polkit-1/actions/local.hotspot-interface.policy
-if command -v pacman >/dev/null 2>&1; then
-  pkgs=(gtk4 libadwaita xfce4-genmon-plugin xfce4-xkb-plugin redshift bluez bluez-utils xdotool xclip xorg-xprop curl networkmanager dnsmasq iw polkit)
+if command -v apt-get >/dev/null; then   # first, because Debian also has a game called pacman
+  pkgs=(libgtk-4-1 libadwaita-1-0 xfce4-genmon-plugin xfce4-xkb-plugin redshift bluez bluez-obexd xdotool xclip x11-utils curl network-manager dnsmasq-base iw pkexec)
+  if ! dpkg -s "${pkgs[@]}" >/dev/null 2>&1; then "${as[@]}" apt-get install -y "${pkgs[@]}"; fi
+elif command -v pacman >/dev/null; then
+  pkgs=(gtk4 libadwaita xfce4-genmon-plugin xfce4-xkb-plugin redshift bluez bluez-utils bluez-obex xdotool xclip xorg-xprop xorg-xwininfo curl networkmanager dnsmasq iw polkit)
   missing=()
   for p in "${pkgs[@]}"; do pacman -Qq "$p" >/dev/null 2>&1 || missing+=("$p"); done
   if [ "${#missing[@]}" -gt 0 ]; then "${as[@]}" pacman -S --needed --noconfirm "${missing[@]}"; fi
-elif command -v dpkg >/dev/null 2>&1; then
-  pkgs=(libgtk-4-1 libadwaita-1-0 xfce4-genmon-plugin xfce4-xkb-plugin redshift bluez bluez-obexd xdotool xclip x11-utils curl network-manager dnsmasq-base iw pkexec)
-  if ! dpkg -s "${pkgs[@]}" >/dev/null 2>&1; then "${as[@]}" apt-get install -y "${pkgs[@]}"; fi
 fi
 cmp -s system/hotspot-interface "$helper" || "${as[@]}" install -D -o root -g root -m 755 "$PWD/system/hotspot-interface" "$helper"
 cmp -s system/local.hotspot-interface.policy "$policy" || "${as[@]}" install -D -o root -g root -m 644 "$PWD/system/local.hotspot-interface.policy" "$policy"
