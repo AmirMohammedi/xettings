@@ -69,7 +69,7 @@ pub fn devices() -> Vec<Device> {
         let mut n = 0;
         let list = XIQueryDevice(d, 0, &mut n);
         let mut all = vec![];
-        for i in 0..if list.is_null() { 0 } else { n as usize } {
+        for i in 0..if list.is_null() || n <= 0 { 0 } else { n as usize } {
             let x = &*list.add(i);
             let get = |name: &str| -> Option<Vec<i32>> {
                 let atom = XInternAtom(d, CString::new(name).ok()?.as_ptr(), 1);
@@ -88,7 +88,8 @@ pub fn devices() -> Vec<Device> {
             if x.kind != 3 && x.kind != 5 { continue }
             let Some(speed) = get("libinput Accel Speed") else { continue };
             let at = |name: &str, i: usize| get(name).and_then(|v| v.get(i).copied()) == Some(1);
-            all.push(Device { name: CStr::from_ptr(x.name).to_string_lossy().into_owned(), product: get("Device Product ID").unwrap_or_default(),
+            let name = if x.name.is_null() { String::new() } else { CStr::from_ptr(x.name).to_string_lossy().into_owned() };
+            all.push(Device { name, product: get("Device Product ID").unwrap_or_default(),
                 on: at("Device Enabled", 0), tap: get("libinput Tapping Enabled").map(|v| v[0] == 1), speed: f32::from_bits(speed[0] as u32) as f64,
                 flat: at("libinput Accel Profile Enabled", 1), natural: at("libinput Natural Scrolling Enabled", 0), left: at("libinput Left Handed Enabled", 0),
                 typing: at("libinput Disable While Typing Enabled", 0), drag: at("libinput Tapping Drag Enabled", 0), edge: at("libinput Scroll Method Enabled", 1),
@@ -306,6 +307,6 @@ impl MousePage {
                     "Turn off", move || q.set(true, Change::On(false)));
         });
         let p = self.clone();
-        self.double.connect(move |i| p.act(move || xf_set("xsettings", "/Net/DoubleClickTime", "int", &DOUBLE[i].0.to_string()), None));
+        self.double.connect(move |i| if let Some(d) = DOUBLE.get(i) { p.act(move || xf_set("xsettings", "/Net/DoubleClickTime", "int", &d.0.to_string()), None) });
     }
 }

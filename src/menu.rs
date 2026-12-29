@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 #[link(name = "X11")]
 extern "C" {
     fn XOpenDisplay(name: *const i8) -> *mut c_void;
+    fn XCloseDisplay(d: *mut c_void) -> c_int;
     fn XDefaultRootWindow(d: *mut c_void) -> c_ulong;
     fn XFlush(d: *mut c_void) -> c_int;
     fn XMoveWindow(d: *mut c_void, w: c_ulong, x: c_int, y: c_int) -> c_int;
@@ -48,6 +49,15 @@ impl X11 {
                 XMoveWindow(self.0, window, x, y);
                 XFlush(self.0);
             }
+        }
+    }
+}
+
+impl Drop for X11 {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            // SAFETY: the display was opened in X11::new and is closed once here.
+            unsafe { XCloseDisplay(self.0) };
         }
     }
 }

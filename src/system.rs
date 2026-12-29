@@ -181,7 +181,14 @@ impl SystemPage {
         let me = Rc::new(SystemPage { base, model, os, cpu, mem, disk, updates, firmware, check, details, found: Cell::new(false),
                                       ticks: RefCell::default(), fixed: RefCell::default() });
         let p = me.clone();
-        update.connect_clicked(move |_| p.terminal("sudo apt update && sudo apt full-upgrade"));
+        update.connect_clicked(move |_| {
+            let cmd = if sys::is_arch() {
+                if sys::has("yay") { "yay -Syu" } else if sys::has("paru") { "paru -Syu" } else { "sudo pacman -Syu" }
+            } else {
+                "sudo apt update && sudo apt full-upgrade"
+            };
+            p.terminal(cmd);
+        });
         let p = me.clone();
         me.check.connect_clicked(move |_| p.on_check());
         me.every(3);

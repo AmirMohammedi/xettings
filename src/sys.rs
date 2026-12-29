@@ -48,6 +48,9 @@ pub fn exec(cmd: &[&str], stdin: Option<String>, secs: u64) -> Res<Out> {
         Ok(Err(e)) => Err(format!("{}: {e}", cmd[0])),
         Err(_) => {
             let _ = Command::new("kill").arg(id.to_string()).status();
+            if rx.recv_timeout(Duration::from_millis(250)).is_err() {
+                let _ = Command::new("kill").args(["-9", &id.to_string()]).status();
+            }
             Err(format!("{} took too long", cmd[0]))
         }
     }
@@ -100,12 +103,35 @@ pub fn app_file() -> String {
     std::env::current_exe().map(|p| p.to_string_lossy().trim_end_matches(" (deleted)").to_string()).unwrap_or_default()
 }
 
-pub fn write_file(path: &Path, text: &str) -> Res<()> {
+pub fn is_arch() -> bool {
+    has("pacman") && !has("apt-get")
+}
+
+fn write_file_mode(path: &Path, text: &str, mode: Option<u32>) -> Res<()> {
+    use std::os::unix::fs::OpenOptionsExt;
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
-    let tmp = path.with_extension("new");
-    std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, path)).map_err(|e| format!("{}: {e}", path.display()))
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = path.file_name().and_then(|s| s.to_str()).unwrap_or("file");
+    let tmp = path.with_file_name(format!(".{name}.{}.{n}.tmp", std::process::id()));
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    if let Some(m) = mode {
+        opts.mode(m);
+    }
+    let res = opts.open(&tmp)
+        .and_then(|mut f| f.write_all(text.as_bytes()))
+        .and_then(|_| std::fs::rename(&tmp, path));
+    if res.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    res.map_err(|e| format!("{}: {e}", path.display()))
+}
+
+pub fn write_file(path: &Path, text: &str) -> Res<()> {
+    write_file_mode(path, text, None)
 }
 
 pub fn config(name: &str) -> PathBuf {
@@ -266,13 +292,24 @@ pub fn graphics() -> String {
 /// Counted again only when the package lists or installed packages changed: it takes a while.
 pub fn updates_ready() -> usize {
     static SEEN: Mutex<Option<(Vec<Option<std::time::SystemTime>>, usize)>> = Mutex::new(None);
-    let stamp: Vec<_> = ["/var/lib/apt/lists", "/var/lib/dpkg/status"].iter()
+    let arch = is_arch();
+    let paths: [&str; 2] = if arch {
+        ["/var/lib/pacman/local", "/var/lib/pacman/sync"]
+    } else {
+        ["/var/lib/apt/lists", "/var/lib/dpkg/status"]
+    };
+    let stamp: Vec<_> = paths.iter()
         .map(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok()).collect();
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     match &*seen {
         Some((s, n)) if *s == stamp => *n,
         _ => {
-            let n = try_sh(&["apt", "list", "--upgradable"]).lines().filter(|l| l.contains('/')).count();
+            let n = if arch {
+                let out = if has("checkupdates") { try_sh(&["checkupdates"]) } else { try_sh(&["pacman", "-Qu"]) };
+                out.lines().filter(|l| !l.trim().is_empty()).count()
+            } else {
+                try_sh(&["apt", "list", "--upgradable"]).lines().filter(|l| l.contains('/')).count()
+            };
             *seen = Some((stamp, n));
             n
         }
@@ -603,9 +640,15 @@ pub fn wifi_on() -> Res<bool> {
     Ok(sh(&["nmcli", "radio", "wifi"])?.trim() == "enabled")
 }
 
-fn wifi_device() -> Res<Option<String>> {
+pub fn wifi_device() -> Res<Option<String>> {
     Ok(nmcli_rows(&sh(&["nmcli", "-t", "-f", "DEVICE,TYPE,STATE", "dev"])?).into_iter()
         .find(|r| r.len() > 1 && r[1] == "wifi" && r[0] != AP).map(|r| r[0].clone()))
+}
+
+/// Whether a Wi-Fi adapter is present on this computer.
+pub fn has_wifi() -> bool {
+    std::fs::read_dir("/sys/class/ieee80211").ok().and_then(|mut d| d.next()).is_some()
+        || wifi_device().ok().flatten().is_some()
 }
 
 /// `details` adds what only the full page shows.
@@ -665,9 +708,9 @@ pub fn wifi_state(details: bool) -> Res<Wifi> {
                        dns: d.get("IP4.DNS").map(|v| v.join(", ")).unwrap_or_default(), speed: "Unknown".into(), auto: false, metered: false };
     if details {
         for r in nmcli_rows(&sh(&["nmcli", "-t", "-f", "connection.autoconnect,connection.metered", "con", "show", &l.uuid])?) {
-            match r[0].as_str() {
-                "connection.autoconnect" => l.auto = r[1] == "yes",
-                "connection.metered" => l.metered = r[1] == "yes",
+            match (r.first().map(String::as_str), r.get(1).map(String::as_str)) {
+                (Some("connection.autoconnect"), Some(v)) => l.auto = v == "yes",
+                (Some("connection.metered"), Some(v)) => l.metered = v == "yes",
                 _ => {}
             }
         }
@@ -832,15 +875,25 @@ pub fn check_details(ssid: &str, psk: &str) -> Option<&'static str> {
     None
 }
 
-/// Sent through stdin so the password never shows in the process list.
+/// Password goes through stdin so it never shows in the process list.
 pub fn hotspot_set(ssid: &str, psk: &str) -> Res<()> {
+    let old_ssid = hotspot_get().ok().map(|(s, _)| s);
+    sh(&["nmcli", "con", "modify", CON, "802-11-wireless.ssid", ssid])?;
     let cmd = ["nmcli", "con", "edit", CON];
-    let text = format!("set 802-11-wireless.ssid {ssid}\nset 802-11-wireless-security.psk {psk}\nsave\nquit\n");
-    checked(&cmd, exec(&cmd, Some(text), 45)?)?;
-    if hotspot_get()? != (ssid.to_string(), psk.to_string()) {
-        return Err("The new name or password could not be saved".into());
+    let text = format!("set 802-11-wireless-security.psk {psk}\nsave\nquit\n");
+    let res = exec(&cmd, Some(text), 45).and_then(|o| checked(&cmd, o)).and_then(|_| {
+        if hotspot_get()? != (ssid.to_string(), psk.to_string()) {
+            Err("The new name or password could not be saved".into())
+        } else {
+            Ok(())
+        }
+    });
+    if res.is_err() {
+        if let Some(old) = old_ssid.filter(|o| o != ssid) {
+            let _ = sh(&["nmcli", "con", "modify", CON, "802-11-wireless.ssid", &old]);
+        }
     }
-    Ok(())
+    res
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -928,7 +981,11 @@ pub fn hotspot_on() -> Res<()> {
         try_sh(&["pkexec", HELPER, "del"]);
         return Err(e);
     }
-    autooff_start()
+    if let Err(e) = autooff_start() {
+        let _ = hotspot_down();
+        return Err(e);
+    }
+    Ok(())
 }
 
 fn hotspot_down() -> Res<()> {
@@ -1312,14 +1369,7 @@ pub fn pins_load() -> Vec<String> {
 
 /// Only this user may read them.
 pub fn pins_save(list: &[String]) -> Res<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let f = pins_file();
-    if !f.exists() {
-        write_file(&f, "[]")?;
-    }
-    let tmp = f.with_extension("tmp");
-    std::fs::write(&tmp, "").and_then(|_| std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)))
-        .and_then(|_| std::fs::write(&tmp, json!(list).to_string())).and_then(|_| std::fs::rename(&tmp, &f)).map_err(|e| e.to_string())
+    write_file_mode(&pins_file(), &json!(list).to_string(), Some(0o600))
 }
 
 fn history_file() -> PathBuf {
@@ -1376,28 +1426,38 @@ pub fn keep_received(temp: &Path, name: &str) -> Res<PathBuf> {
         std::fs::copy(temp, &target).map_err(|e| e.to_string())?;
         let _ = std::fs::remove_file(temp);
     }
-    let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o644));
+    let _ = std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o600));
     Ok(target)
+}
+
+fn shell_quote(s: &str) -> String {
+    format!("'{}'", s.replace('\'', "'\\''"))
 }
 
 // -------------------------------------------------------------- terminal ---
 /// Run a script in a terminal window that stays open until Enter.
 pub fn terminal(script: &str) -> Res<()> {
-    use std::os::unix::fs::PermissionsExt;
     static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     // Terminals split a command line in different ways, so give them one plain file name.
     let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % 8;
     let f = glib::user_runtime_dir().join(format!("xettings/run-{n}.sh"));
-    write_file(&f, &format!("{script}\necho; read -rp 'Press Enter to close this window. '\n"))?;
-    let _ = std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600));
+    write_file_mode(&f, &format!("{script}\necho; read -rp 'Press Enter to close this window. '\n"), Some(0o600))?;
     let f = f.to_string_lossy().into_owned();
     if has("xfce4-terminal") {
         return launch(&["xfce4-terminal", "-x", "bash", &f]);
     }
     if has("qterminal") {
-        return launch(&["qterminal", "-e", &format!("bash {f}")]);
+        return launch(&["qterminal", "-e", &format!("bash {}", shell_quote(&f))]);
     }
-    launch(&["x-terminal-emulator", "-e", "bash", &f])
+    for term in ["x-terminal-emulator", "alacritty", "kitty", "konsole", "xterm"] {
+        if has(term) {
+            return launch(&[term, "-e", "bash", &f]);
+        }
+    }
+    if has("gnome-terminal") {
+        return launch(&["gnome-terminal", "--", "bash", &f]);
+    }
+    Err("No supported terminal emulator found".into())
 }
 
 // ------------------------------------------------------------------ apps ---
@@ -1423,9 +1483,64 @@ pub fn parse_owners(text: &str) -> HashMap<String, String> {
     }).collect()
 }
 
+fn parse_pacman_owners(text: &str) -> HashMap<String, String> {
+    text.lines().filter_map(|l| {
+        let (path, rest) = l.rsplit_once(" is owned by ")?;
+        let pkg = rest.split_whitespace().next()?;
+        Some((path.rsplit('/').next()?.to_string(), pkg.to_string()))
+    }).collect()
+}
+
+fn parse_pacman_size(val: &str) -> f64 {
+    let mut parts = val.split_whitespace();
+    let num: f64 = parts.next().and_then(|n| n.parse().ok()).unwrap_or(0.0);
+    match parts.next().unwrap_or("") {
+        "KiB" => num * 1024.0,
+        "MiB" => num * 1024.0 * 1024.0,
+        "GiB" => num * 1024.0 * 1024.0 * 1024.0,
+        "TiB" => num * 1024.0 * 1024.0 * 1024.0 * 1024.0,
+        _ => num,
+    }
+}
+
+fn pacman_sizes() -> HashMap<String, f64> {
+    let mut sizes = HashMap::new();
+    let mut name = String::new();
+    for line in try_sh(&["pacman", "-Qi"]).lines() {
+        if let Some(v) = line.strip_prefix("Name") {
+            if let Some((_, val)) = v.split_once(':') {
+                name = val.trim().to_string();
+            }
+        } else if let Some(v) = line.strip_prefix("Installed Size") {
+            if let Some((_, val)) = v.split_once(':') {
+                if !name.is_empty() {
+                    sizes.insert(name.clone(), parse_pacman_size(val.trim()));
+                }
+            }
+        }
+    }
+    sizes
+}
+
 pub fn apps() -> Vec<App> {
     let dir = "/usr/share/applications";
-    let mut owners = parse_owners(&try_sh(&["dpkg-query", "-S", &format!("{dir}/*.desktop")]));
+    let arch = is_arch();
+    let mut owners = if arch {
+        let files: Vec<String> = std::fs::read_dir(dir).into_iter().flatten().flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x == "desktop"))
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        if files.is_empty() {
+            HashMap::new()
+        } else {
+            let mut cmd = vec!["pacman", "-Qo"];
+            cmd.extend(files.iter().map(String::as_str));
+            parse_pacman_owners(&try_sh(&cmd))
+        }
+    } else {
+        parse_owners(&try_sh(&["dpkg-query", "-S", &format!("{dir}/*.desktop")]))
+    };
     // Some entries are written while installing, so nobody owns them. Those of Kali name their package.
     // For the others (Spotify) ask who owns the program they start, and believe it only if the names
     // fit (never "python3" for a script). One question for all: each takes most of a second.
@@ -1441,9 +1556,15 @@ pub fn apps() -> Vec<App> {
         }
     }
     if !programs.is_empty() {
-        let mut ask = vec!["dpkg-query", "-S"];
-        ask.extend(programs.iter().map(|p| p.1.as_str()));
-        let found = parse_owners(&try_sh(&ask));
+        let found = if arch {
+            let mut ask = vec!["pacman", "-Qo"];
+            ask.extend(programs.iter().map(|p| p.1.as_str()));
+            parse_pacman_owners(&try_sh(&ask))
+        } else {
+            let mut ask = vec!["dpkg-query", "-S"];
+            ask.extend(programs.iter().map(|p| p.1.as_str()));
+            parse_owners(&try_sh(&ask))
+        };
         for (id, path) in &programs {
             let owner = path.rsplit('/').next().and_then(|n| found.get(n));
             if let Some(p) = owner.filter(|p| p.contains(id.trim_end_matches(".desktop"))) {
@@ -1451,8 +1572,12 @@ pub fn apps() -> Vec<App> {
             }
         }
     }
-    let sizes: HashMap<String, f64> = try_sh(&["dpkg-query", "-W", "-f", "${Package}\t${Installed-Size}\n"]).lines()
-        .filter_map(|l| l.split_once('\t').map(|(p, s)| (p.to_string(), s.parse::<f64>().unwrap_or(0.0) * 1024.0))).collect();
+    let sizes: HashMap<String, f64> = if arch {
+        pacman_sizes()
+    } else {
+        try_sh(&["dpkg-query", "-W", "-f", "${Package}\t${Installed-Size}\n"]).lines()
+            .filter_map(|l| l.split_once('\t').map(|(p, s)| (p.to_string(), s.parse::<f64>().unwrap_or(0.0) * 1024.0))).collect()
+    };
     let local = glib::user_data_dir().join("applications");
     let mut all: Vec<App> = gio::AppInfo::all().iter().filter(|a| a.should_show()).filter_map(|a| {
         let id = a.id()?.to_string();
@@ -1476,8 +1601,10 @@ pub fn open_app(id: &str) -> Res<()> {
     let file = try_sh(&["sh", "-c", "for d in \"${XDG_DATA_HOME:-$HOME/.local/share}\" /usr/local/share /usr/share; do [ -f \"$d/applications/$1\" ] && exec cat \"$d/applications/$1\"; done", "sh", id]);
     let main = file.split("\n[").next().unwrap_or("");
     if main.lines().any(|l| l.trim().eq_ignore_ascii_case("terminal=true")) {
-        let line = a.commandline().map(|c| c.to_string_lossy().into_owned()).unwrap_or_default();
-        return terminal(&plain_command(&line));
+        let line = plain_command(&a.commandline().map(|c| c.to_string_lossy().into_owned()).unwrap_or_default());
+        let argv = glib::shell_parse_argv(&line).map_err(|e| format!("Couldn't parse command: {e}"))?;
+        let safe = argv.iter().map(|s| shell_quote(&s.to_string_lossy())).collect::<Vec<_>>().join(" ");
+        return terminal(&safe);
     }
     let ctx = gio::AppLaunchContext::new();
     ctx.unsetenv("GDK_BACKEND"); // only meant for this program
@@ -1486,9 +1613,12 @@ pub fn open_app(id: &str) -> Res<()> {
 
 /// Without these the computer, the desktop or this program stops working.
 pub fn needed(package: &str) -> bool {
-    const NAMES: [&str; 26] = ["apt", "dpkg", "sudo", "systemd", "bash", "pkexec", "polkitd", "mate-polkit", "lightdm", "lightdm-gtk-greeter", "xserver-xorg-core",
+    const NAMES: [&str; 45] = ["apt", "dpkg", "sudo", "systemd", "bash", "pkexec", "polkitd", "mate-polkit", "lightdm", "lightdm-gtk-greeter", "xserver-xorg-core",
         "xserver-xorg-video-amdgpu", "xfce4", "xfce4-session", "xfce4-panel", "xfce4-settings", "xfwm4", "xfdesktop4", "kali-desktop-xfce", "kali-desktop-core",
-        "network-manager", "pipewire", "wireplumber", "libgtk-4-1", "libadwaita-1-0", "qterminal"];
+        "network-manager", "pipewire", "wireplumber", "libgtk-4-1", "libadwaita-1-0", "qterminal",
+        "base", "mesa", "linux-firmware", "mkinitcpio",
+        "pacman", "glibc", "linux", "linux-zen", "linux-lts", "linux-hardened", "xorg-server", "xfdesktop", "networkmanager",
+        "gtk4", "libadwaita", "polkit", "xfce4-terminal", "grub", "systemd-libs"];
     NAMES.contains(&package) || ["linux-image-", "firmware-", "grub-", "fprintd"].iter().any(|p| package.starts_with(p))
 }
 
@@ -1499,8 +1629,15 @@ pub fn parse_removal(text: &str) -> Vec<String> {
 
 /// What would go with a package. Nothing is changed.
 pub fn removal(package: &str) -> Res<Vec<String>> {
-    let o = exec(&["apt-get", "-s", "remove", "--", package], None, 60)?;
-    let gone = parse_removal(&o.out);
+    let (o, gone) = if is_arch() {
+        let o = exec(&["pacman", "-Rs", "--print-format", "%n", "--", package], None, 60)?;
+        let gone: Vec<String> = o.out.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+        (o, gone)
+    } else {
+        let o = exec(&["apt-get", "-s", "remove", "--", package], None, 60)?;
+        let gone = parse_removal(&o.out);
+        (o, gone)
+    };
     if !o.ok || gone.is_empty() {
         return Err("The desktop needs this app, so it stays".into());
     }
@@ -1548,7 +1685,11 @@ pub fn uninstall(package: &str, agreed: &[String]) -> Res<()> {
     if removal(package)? != agreed {
         return Err("Something changed meanwhile. Please try again.".into());
     }
-    as_admin(&["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "remove", "-y", "--", package])
+    if is_arch() {
+        as_admin(&["pacman", "-Rs", "--noconfirm", "--", package])
+    } else {
+        as_admin(&["env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "remove", "-y", "--", package])
+    }
 }
 
 // --------------------------------------------------------------- storage ---
@@ -1654,16 +1795,34 @@ pub fn scan() -> Scan {
     large.truncate(10);
     let mut cache = 0.0;
     walk(&glib::user_cache_dir(), &mut |_, m| if unused(m) { cache += on_disk(m) });
-    let mut debs = 0.0;
-    walk(Path::new("/var/cache/apt/archives"), &mut |p, m| if p.extension().is_some_and(|x| x == "deb") { debs += on_disk(m) });
+    let mut pkgs = 0.0;
+    if is_arch() {
+        walk(Path::new("/var/cache/pacman/pkg"), &mut |p, m| {
+            if p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains(".pkg.tar.")) {
+                pkgs += on_disk(m);
+            }
+        });
+    } else {
+        walk(Path::new("/var/cache/apt/archives"), &mut |p, m| if p.extension().is_some_and(|x| x == "deb") { pkgs += on_disk(m) });
+    }
     let logs = (total(Path::new("/var/log/journal")) - 1e8).max(0.0);
-    let junk = vec![(Junk::Packages, debs), (Junk::Trash, total(&glib::user_data_dir().join("Trash/files"))), (Junk::Cache, cache), (Junk::Logs, logs)];
+    let junk = vec![(Junk::Packages, pkgs), (Junk::Trash, total(&glib::user_data_dir().join("Trash/files"))), (Junk::Cache, cache), (Junk::Logs, logs)];
     Scan { places, junk, large }
 }
 
 pub fn clean(what: Junk) -> Res<()> {
     match what {
-        Junk::Packages => as_admin(&["apt-get", "clean"]),
+        Junk::Packages => {
+            if is_arch() {
+                if has("paccache") {
+                    as_admin(&["paccache", "-rk2"])
+                } else {
+                    as_admin(&["pacman", "-Sc", "--noconfirm"])
+                }
+            } else {
+                as_admin(&["apt-get", "clean"])
+            }
+        }
         Junk::Logs => as_admin(&["journalctl", "--vacuum-size=100M"]),
         Junk::Trash => sh(&["gio", "trash", "--empty"]).map(|_| ()),
         Junk::Cache => {

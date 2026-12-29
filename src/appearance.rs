@@ -15,6 +15,7 @@ pub struct State {
     look: Look,
     desk: String,
     lock: String,
+    can_split: bool,
     fill: i32,
     pictures: Vec<String>,
     fonts: [(String, i32); 2],
@@ -57,7 +58,13 @@ impl Page for AppearancePage {
         let screens = screens();
         Box::new(move || {
             let (desk, lock) = theme::pictures_now(&screens);
-            Ok(State { look: theme::saved(), desk, lock, fill: theme::fill_now(&screens), pictures: theme::pictures(),
+            let mut pictures = theme::pictures();
+            for cur in [&lock, &desk] {
+                if std::path::Path::new(cur).is_file() && !pictures.iter().any(|p| p == cur) {
+                    pictures.insert(0, cur.clone());
+                }
+            }
+            Ok(State { look: theme::saved(), desk, lock, can_split: theme::can_split(), fill: theme::fill_now(&screens), pictures,
                        fonts: [theme::font("/Gtk/FontName"), theme::font("/Gtk/MonospaceFontName")], icons: theme::icon_sets(),
                        pointer: xf_get("xsettings", "/Gtk/CursorThemeSize").and_then(|s| s.parse().ok()).unwrap_or(24) })
         })
@@ -79,6 +86,10 @@ impl Page for AppearancePage {
         self.pointer.set((0..POINTER.len()).min_by_key(|i| (POINTER[*i].0 - s.pointer).abs()));
         if self.thumbs.borrow().iter().map(|t| &t.0).ne(s.pictures.iter()) {
             self.fill_flow(&s.pictures);
+        }
+        self.place.set_visible(s.can_split);
+        if !s.can_split {
+            self.place.set_active_name(Some("both"));
         }
         self.shown.replace((s.desk, s.lock));
         self.mark();
@@ -180,9 +191,9 @@ impl AppearancePage {
         let me = self.clone();
         self.place.connect_active_name_notify(move |_| me.mark());
         let me = self.clone();
-        self.fill.connect(move |i| { let s = screens(); me.act(move || theme::set_fill(&s, theme::FILL[i].0), None) });
+        self.fill.connect(move |i| if let Some(f) = theme::FILL.get(i) { let s = screens(); me.act(move || theme::set_fill(&s, f.0), None) });
         let me = self.clone();
-        self.pointer.connect(move |i| me.act(move || xf_set("xsettings", "/Gtk/CursorThemeSize", "int", &POINTER[i].0.to_string()), None));
+        self.pointer.connect(move |i| if let Some(p) = POINTER.get(i) { me.act(move || xf_set("xsettings", "/Gtk/CursorThemeSize", "int", &p.0.to_string()), None) });
         for (i, f) in self.fonts.iter().enumerate() {
             let me = self.clone();
             f.button.connect_font_desc_notify(move |_| if !me.quiet.get() { me.set_font(i) });

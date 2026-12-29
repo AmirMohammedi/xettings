@@ -23,7 +23,15 @@ impl News {
             .filter(|r| r["draft"] != true && r["prerelease"] != true)
             .map(|r| (r["tag_name"].as_str().unwrap_or("").trim_start_matches('v').to_string(), r["body"].as_str().unwrap_or("").to_string()))
             .filter(|r| sys::newer(&r.0, mine)).collect();
-        v.sort_by(|a, b| if sys::newer(&a.0, &b.0) { std::cmp::Ordering::Less } else { std::cmp::Ordering::Greater });
+        v.sort_by(|a, b| {
+            if sys::newer(&a.0, &b.0) {
+                std::cmp::Ordering::Less
+            } else if sys::newer(&b.0, &a.0) {
+                std::cmp::Ordering::Greater
+            } else {
+                std::cmp::Ordering::Equal
+            }
+        });
         News(v)
     }
     pub fn newest(&self) -> Option<&str> {

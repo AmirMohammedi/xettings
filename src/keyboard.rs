@@ -155,12 +155,20 @@ pub struct Shortcut {
 }
 
 pub fn parse_shortcuts(all: &[(String, String)]) -> Vec<Shortcut> {
-    all.iter().filter_map(|(p, v)| {
+    let inner = |v: &str| ["up_key", "down_key", "left_key", "right_key", "cancel_key"].contains(&v);
+    let mut out: Vec<Shortcut> = all.iter().filter_map(|(p, v)| {
         let (owner, key) = if let Some(k) = p.strip_prefix("/commands/custom/") { ("commands", k) } else { ("xfwm4", p.strip_prefix("/xfwm4/custom/")?) };
         // These five only work while a window is being moved.
-        let inner = ["up_key", "down_key", "left_key", "right_key", "cancel_key"].contains(&v.as_str());
-        (key != "override" && !key.contains('/') && !v.is_empty() && !inner).then(|| Shortcut { owner, key: key.into(), does: v.clone() })
-    }).collect()
+        (key != "override" && !key.contains('/') && !v.is_empty() && !inner(v)).then(|| Shortcut { owner, key: key.into(), does: v.clone() })
+    }).collect();
+    let mut seen: std::collections::HashSet<String> = out.iter().filter(|s| s.owner == "xfwm4").map(|s| s.does.clone()).collect();
+    for (p, v) in all {
+        let Some(key) = p.strip_prefix("/xfwm4/default/") else { continue };
+        if key != "override" && !key.contains('/') && !v.is_empty() && !inner(v) && seen.insert(v.clone()) {
+            out.push(Shortcut { owner: "xfwm4", key: String::new(), does: v.clone() });
+        }
+    }
+    out
 }
 
 /// "move_window_left_workspace_key" in words.
@@ -207,6 +215,9 @@ fn set_key(s: &Shortcut, key: &str, before: Option<Shortcut>) -> Res<()> {
 }
 
 fn drop_key(s: &Shortcut) -> Res<()> {
+    if s.key.is_empty() || s.key.contains('/') {
+        return Ok(());
+    }
     sh(&["xfconf-query", "-c", KEYS, "-p", &s.path(), "-r", "-R"]).map(|_| ())
 }
 
@@ -447,7 +458,8 @@ impl KeyboardPage {
             rows.take().iter().for_each(|r| e.remove(r));
             let mut all: Vec<Shortcut> = self.shortcuts.borrow().iter().filter(|s| s.owner == owner).cloned().collect();
             all.sort_by_cached_key(|s| s.title().to_lowercase());
-            e.set_subtitle(&format!("{} shortcut{}", all.len(), if all.len() == 1 { "" } else { "s" }));
+            let count = all.iter().filter(|s| !s.key.is_empty()).count();
+            e.set_subtitle(&format!("{count} shortcut{}", if count == 1 { "" } else { "s" }));
             let new: Vec<adw::ActionRow> = all.into_iter().map(|s| self.shortcut_row(s)).collect();
             new.iter().for_each(|r| e.add_row(r));
             rows.replace(new);
@@ -457,19 +469,22 @@ impl KeyboardPage {
     fn shortcut_row(self: &Rc<Self>, s: Shortcut) -> adw::ActionRow {
         let r = row(&s.title(), if s.owner == "commands" { &s.does } else { "" });
         r.set_subtitle_lines(1);
-        let b = ui::text_button(&key_text(&s.key));
-        b.set_tooltip_text(Some("Change the keys"));
+        let label = if s.key.is_empty() { "Not set".into() } else { key_text(&s.key) };
+        let b = ui::text_button(&label);
+        b.set_tooltip_text(Some(if s.key.is_empty() { "Set keys" } else { "Change the keys" }));
         let (p, x) = (self.clone(), s.clone());
         b.connect_clicked(move |_| p.ask_key(x.clone()));
         r.add_suffix(&b);
-        let del = ui::flat_button("user-trash-symbolic", "Remove");
-        let p = self.clone();
-        del.connect_clicked(move |_| {
-            let (q, x) = (p.clone(), s.clone());
-            confirm(&p.base.host.win, "Remove this shortcut?", &format!("{} will no longer do anything ({}).", key_text(&s.key), s.title()), "Remove",
-                    move || q.act(move || drop_key(&x), None));
-        });
-        r.add_suffix(&del);
+        if !s.key.is_empty() {
+            let del = ui::flat_button("user-trash-symbolic", "Remove");
+            let p = self.clone();
+            del.connect_clicked(move |_| {
+                let (q, x) = (p.clone(), s.clone());
+                confirm(&p.base.host.win, "Remove this shortcut?", &format!("{} will no longer do anything ({}).", key_text(&s.key), s.title()), "Remove",
+                        move || q.act(move || drop_key(&x), None));
+            });
+            r.add_suffix(&del);
+        }
         r
     }
 
@@ -527,9 +542,9 @@ impl KeyboardPage {
     }
 
     fn use_key(self: &Rc<Self>, s: Shortcut, key: String) {
-        let before = self.shortcuts.borrow().iter().find(|x| same_key(&x.key, &key)).cloned();
+        let before = self.shortcuts.borrow().iter().find(|x| !x.key.is_empty() && same_key(&x.key, &key)).cloned();
         match before {
-            Some(b) if b.path() == s.path() => {}
+            Some(b) if !s.key.is_empty() && b.path() == s.path() => {}
             Some(b) => {
                 let me = self.clone();
                 confirm(&self.base.host.win, "These keys are taken", &format!("{} is used for “{}”. Use it for “{}” instead?", key_text(&key), b.title(), s.title()), "Replace",

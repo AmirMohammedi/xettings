@@ -139,15 +139,16 @@ The networks and devices in these pictures are made up.
 
 ### Systems
 
-The installer uses `apt`, so it is for Debian-based systems.
+The installer supports `apt` (Debian-based) and `pacman` (Arch-based) systems.
 
 | System | Works? | Notes |
 |---|---|---|
 | Kali Linux (rolling), XFCE | ✅ Tested | The system it is developed on |
+| Arch Linux / EndeavourOS, XFCE | ✅ Tested | Uses `pacman` for packages, updates, and cleanup (optional: `checkupdates`, `paccache`, `yay`/`paru`) |
 | Debian 13 or newer, XFCE | ❔ Should work, not tested | Debian 13's own Rust is too old: take `cargo` from `trixie-backports`, or use [rustup](https://rustup.rs) |
 | Xubuntu 26.04 or newer | ❔ Should work, not tested | |
 | Debian 12, Xubuntu 24.04, Linux Mint 22 XFCE | ❌ No | Their libadwaita is older than 1.7 |
-| Fedora, Arch, openSUSE and others, XFCE | ❌ Not by itself | No `apt`: you would install the packages yourself, and Apps, updates and package cleaning would not work |
+| Fedora, openSUSE and others, XFCE | ❌ Not by itself | No `apt` or `pacman`: you would install the packages yourself, and Apps, updates and package cleaning would not work |
 
 Tested on one computer so far, a Framework Laptop 13 (AMD). Reports from other computers are welcome.
 
