@@ -767,7 +767,7 @@ dependencies = [
 
 [[package]]
 name = "xettings"
-version = "2.7.1"
+version = "2.7.2"
 dependencies = [
  "gdk4-x11",
  "gtk4",
