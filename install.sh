@@ -46,5 +46,6 @@ if [ -n "${DISPLAY:-}" ]; then
   sleep .5
   if [ "${XETTINGS_UPDATE:-}" = 1 ]; then start=(--updated); else start=(--wifi-menu --ready); fi
   setsid "$app" "${start[@]}" >/dev/null 2>&1 &
+  ./panel-icons.sh --repair >/dev/null 2>&1 || true
 fi
 echo "Installed."

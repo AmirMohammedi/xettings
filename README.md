@@ -36,7 +36,7 @@ place, Bluetooth in another, sound in a third. Xettings brings them together.
 | <img src="docs/screenshots/tasks-before.png" alt="XFCE's task manager: a long list of processes"> | <img src="docs/screenshots/tasks-after.png" alt="Resources: apps with icons, and graphs for processor, memory, graphics card and disk"> |
 
 Same computer, same theme. The network and sound devices on the right are made up; the desktop on the left has none.
-Resources is a separate app, not part of Xettings. On Kali: `sudo apt install resources`. Without it, the button opens XFCE's task manager.
+Resources is a separate app, not part of Xettings. The System page can install it for you: **Get Resources**. Without it, the button opens XFCE's task manager.
 
 ### What moves where
 
@@ -217,7 +217,7 @@ Run it as yourself, not with `sudo`. It asks for your password only to install m
 ./panel-icons.sh
 ```
 
-This replaces the network, volume and battery icons in the first panel, and connects the volume and media keys and
+This replaces the network, Bluetooth, volume and battery icons in the first panel, and connects the volume and media keys and
 <kbd>Super</kbd>+<kbd>V</kbd>. It also puts the power menu in place of XFCE's log out button, in the applications menu, and on
 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Del</kbd>. The laptop's power button still belongs to XFCE's power manager. Keys that already do something else are left alone. `./panel-icons.sh --undo` brings the old icons back.
 
