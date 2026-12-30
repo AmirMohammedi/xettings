@@ -315,6 +315,7 @@ impl Leave {
         ui::hand(&win);
         self.show(&win);
         win.set_opacity(0.0);
+        self.x11.hide(&win);
         win.present();
         let me = Rc::downgrade(self);
         glib::timeout_add_local_once(Duration::from_millis(80), move || {
@@ -325,6 +326,7 @@ impl Leave {
                 me.x11.move_to(s.xid(), g.x() + (g.width() - s.width()) / 2, g.y() + ui::px(60.0));
             }
             w.set_opacity(1.0);
+            glib::timeout_add_local_once(Duration::from_millis(40), move || if w.is_visible() { me.x11.show(&w) });
         });
         win
     }

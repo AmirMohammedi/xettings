@@ -21,9 +21,29 @@ extern "C" {
     fn XCloseDisplay(d: *mut c_void) -> c_int;
     fn XDefaultRootWindow(d: *mut c_void) -> c_ulong;
     fn XFlush(d: *mut c_void) -> c_int;
+    fn XSetWindowBackground(d: *mut c_void, w: c_ulong, pixel: c_ulong) -> c_int;
+    fn XSync(d: *mut c_void, discard: c_int) -> c_int;
     fn XMoveWindow(d: *mut c_void, w: c_ulong, x: c_int, y: c_int) -> c_int;
     fn XQueryPointer(d: *mut c_void, w: c_ulong, root: *mut c_ulong, child: *mut c_ulong, rx: *mut c_int, ry: *mut c_int,
                      x: *mut c_int, y: *mut c_int, mask: *mut c_uint) -> c_int;
+}
+
+#[repr(C)]
+struct XRectangle { x: i16, y: i16, width: u16, height: u16 }
+
+#[link(name = "Xext")]
+extern "C" {
+    fn XShapeCombineRectangles(d: *mut c_void, w: c_ulong, kind: c_int, x: c_int, y: c_int, r: *const c_void, n: c_int, op: c_int, order: c_int);
+    fn XShapeCombineMask(d: *mut c_void, w: c_ulong, kind: c_int, x: c_int, y: c_int, mask: c_ulong, op: c_int);
+}
+
+/// How far each row of a rounded corner is from the edge, from the top row down.
+pub fn corner(r: i32) -> Vec<i32> {
+    let r = r.max(0);
+    (0..r).map(|y| {
+        let up = f64::from(r - y) - 0.5;
+        (f64::from(r) - (f64::from(r * r) - up * up).sqrt()).round() as i32
+    }).collect()
 }
 
 /// The two things GTK 4 leaves to the window manager: where the pointer is and where to put a window.
@@ -50,6 +70,57 @@ impl X11 {
                 XFlush(self.0);
             }
         }
+    }
+    /// What the screen fills the window with until its picture arrives: black, unless told otherwise.
+    #[allow(deprecated)] // GTK has no other way to ask for a color of the theme
+    fn fill(&self, win: &gtk::Window, window: c_ulong) {
+        let Some(c) = win.style_context().lookup_color("window_bg_color").filter(|_| !self.0.is_null()) else { return };
+        let part = |v: f32| (v * 255.0).round() as c_ulong;
+        let pixel = 0xff << 24 | part(c.red()) << 16 | part(c.green()) << 8 | part(c.blue());
+        // SAFETY: the display is open and the window belongs to this program.
+        unsafe { XSetWindowBackground(self.0, window, pixel) };
+    }
+    fn rows(&self, window: c_ulong, r: &[XRectangle]) {
+        if !self.0.is_null() {
+            // SAFETY: the display is open, the window belongs to this program and the rows are only read during the call.
+            unsafe {
+                XShapeCombineRectangles(self.0, window, 0, 0, 0, r.as_ptr().cast(), r.len() as c_int, 0, 0);
+                XSync(self.0, 0);
+            }
+        }
+    }
+    /// Without the compositor nothing is transparent: a window that waits for its place would be a black box.
+    /// So there it gets no shape at all until it is in place. Call this before showing it.
+    pub fn hide(&self, win: &impl IsA<gtk::Window>) {
+        let win = win.as_ref();
+        WidgetExt::realize(win);
+        let Some(s) = win.surface().and_downcast::<gdkx11::X11Surface>() else { return };
+        if !WidgetExt::display(win).is_composited() {
+            self.fill(win, s.xid());
+            self.rows(s.xid(), &[]);
+        } else if !self.0.is_null() {
+            // SAFETY: as above; no mask means the whole window.
+            unsafe {
+                XShapeCombineMask(self.0, s.xid(), 0, 0, 0, 0, 0);
+                XSync(self.0, 0);
+            }
+        }
+    }
+    /// The other half of hide(): show it, with its round corners cut out.
+    pub fn show(&self, win: &impl IsA<gtk::Window>) {
+        let win = win.as_ref();
+        let Some(s) = win.surface().and_downcast::<gdkx11::X11Surface>() else { return };
+        if WidgetExt::display(win).is_composited() { return }
+        let k = win.scale_factor();
+        let (w, h) = (s.width() * k, s.height() * k); // no shadow around it here, so all of it
+        let cut = corner(14 * k);
+        let n = cut.len() as i32;
+        if w <= 2 * n || h <= 2 * n { return self.rows(s.xid(), &[XRectangle { x: 0, y: 0, width: u16::MAX, height: u16::MAX }]) }
+        let row = |at: i32, c: i32, tall: i32| XRectangle { x: c as i16, y: at as i16, width: (w - 2 * c) as u16, height: tall as u16 };
+        let mut all: Vec<_> = (0..n).map(|i| row(i, cut[i as usize], 1)).collect();
+        all.push(row(n, 0, h - 2 * n));
+        all.extend((0..n).map(|i| row(h - n + i, cut[(n - 1 - i) as usize], 1)));
+        self.rows(s.xid(), &all);
     }
 }
 
@@ -219,7 +290,9 @@ impl MenuWindow {
             if win.is_visible() {
                 return;
             }
-            win.set_opacity(0.0);
+            // Nothing is drawn at no opacity, so where hide() is enough, this makes the first opening quicker.
+            win.set_opacity(if WidgetExt::display(&win).is_composited() { 0.0 } else { 1.0 });
+            me.x11.hide(&win);
             win.set_can_target(false);
             if let Some(s) = win.surface().and_downcast::<gdkx11::X11Surface>() {
                 s.set_skip_taskbar_hint(true);
@@ -268,7 +341,8 @@ impl MenuWindow {
 
     fn open(self: &Rc<Self>) {
         let (at, win) = (self.x11.pointer(), &self.host.win);
-        win.set_opacity(0.0);
+        win.set_opacity(if WidgetExt::display(win).is_composited() { 0.0 } else { 1.0 });
+        self.x11.hide(win);
         if let Some(s) = win.surface().and_downcast::<gdkx11::X11Surface>() {
             s.set_skip_taskbar_hint(true);
             s.set_skip_pager_hint(true);
@@ -280,9 +354,10 @@ impl MenuWindow {
         let (me, d) = (self.clone(), done.clone());
         let show = Rc::new(move || if !d.replace(true) {
             me.put(at);
-            let win = me.host.win.clone();
+            let (win, show) = (me.host.win.clone(), me.clone());
             glib::idle_add_local_once(move || {
                 win.set_opacity(1.0);
+                show.uncover();
                 // A shown-again window starts empty, but GTK only draws what differs from last time.
                 // A background one shade apart makes everything differ, so all of it is drawn.
                 if win.has_css_class("again") { win.remove_css_class("again") } else { win.add_css_class("again") }
@@ -301,6 +376,31 @@ impl MenuWindow {
             })));
         }
         glib::timeout_add_local_once(Duration::from_millis(100), move || show());
+    }
+
+    /// Without the compositor: cut the window out once the new picture is drawn, so nothing black shows before.
+    fn uncover(self: &Rc<Self>) {
+        let win = &self.host.win;
+        if WidgetExt::display(win).is_composited() { return }
+        // The picture reaches the screen a moment after GTK has drawn it. The time limit is for when it draws nothing.
+        let (me, done) = (Rc::downgrade(self), Rc::new(Cell::new(false)));
+        let show = Rc::new(move |wait: u64| {
+            let (me, done) = (me.clone(), done.clone());
+            glib::timeout_add_local_once(Duration::from_millis(wait), move || {
+                let Some(me) = me.upgrade() else { return };
+                if !done.replace(true) && me.host.win.is_visible() { me.x11.show(&me.host.win) }
+            });
+        });
+        show(150);
+        if let Some(clock) = win.frame_clock() {
+            let id = Rc::new(RefCell::new(None));
+            let i = id.clone();
+            id.replace(Some(clock.connect_after_paint(move |c| {
+                if let Some(old) = i.take() { c.disconnect(old) }
+                show(25);
+            })));
+        }
+        win.queue_draw();
     }
 
     fn put(&self, at: (i32, i32)) {

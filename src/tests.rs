@@ -383,3 +383,11 @@ fn screensaver_and_lock() {
     assert_eq!(read(&[("/saver/idle-activation/delay", "10"), ("/lock/saver-activation/enabled", "false")]), (true, 10, false));
     assert_eq!(read(&[("/lock/enabled", "false")]), (true, 5, false));
 }
+
+#[test]
+fn round_corners() {
+    let c = crate::menu::corner(14);
+    assert_eq!(c.len(), 14);
+    assert!(c.windows(2).all(|w| w[0] >= w[1]) && c[0] > 6 && c[13] == 0);
+    assert!(crate::menu::corner(0).is_empty());
+}
