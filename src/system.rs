@@ -34,6 +34,7 @@ pub struct SystemPage {
     updates: adw::ActionRow,
     firmware: adw::ActionRow,
     check: gtk::Button,
+    get: gtk::Button,
     details: [adw::ActionRow; 4],
     found: Cell<bool>,
     ticks: RefCell<Vec<f64>>,
@@ -61,6 +62,7 @@ impl Page for SystemPage {
             r.set_subtitle(if v.is_empty() { "Unknown" } else { v });
         }
         self.fixed.replace(Some(s.fixed));
+        self.get.set_visible(can_get());
         let threads = format!("{} threads", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1));
         let old = self.ticks.replace(s.ticks.clone());
         let d: Vec<f64> = s.ticks.iter().zip(&old).map(|(a, b)| a - b).collect();
@@ -74,6 +76,14 @@ impl Page for SystemPage {
         crate::home::show_storage(&self.mem, &self.disk, s.mem, &s.disk);
         self.updates.set_subtitle(&if s.updates > 0 { format!("{} updates ready", s.updates) } else { "No updates in the last check. Press Update to check again.".into() });
     }
+}
+
+fn task_manager() -> Option<&'static str> {
+    ["resources", "xfce4-taskmanager"].into_iter().find(|p| sys::has(p))
+}
+
+fn can_get() -> bool {
+    !sys::has("resources") && (sys::has("apt-get") || sys::is_arch())
 }
 
 impl SystemPage {
@@ -94,13 +104,17 @@ impl SystemPage {
             });
         base.group("", "").add(&flow);
         // The newer one first; XFCE's own is on most systems.
-        if let Some(program) = ["resources", "xfce4-taskmanager"].into_iter().find(|p| sys::has(p)) {
+        let get = ui::text_button("Get Resources");
+        get.set_tooltip_text(Some("A newer task manager, with graphs and apps by name"));
+        if task_manager().is_some() || can_get() {
             let tasks = row("Task manager", "See what uses your computer, and close stuck apps");
             tasks.add_prefix(&ui::badge("power-profile-performance-symbolic", "system", true));
+            tasks.add_suffix(&get);
             let open = ui::text_button("Open");
+            open.set_visible(task_manager().is_some());
             tasks.add_suffix(&open);
             let h = host.clone();
-            open.connect_clicked(move |_| h.launch(&[program]));
+            open.connect_clicked(move |_| if let Some(p) = task_manager() { h.launch(&[p]) });
             base.group("", "").add(&tasks);
         }
 
@@ -178,7 +192,7 @@ impl SystemPage {
                 if let Ok(n) = r { news::set(n) }
             });
         });
-        let me = Rc::new(SystemPage { base, model, os, cpu, mem, disk, updates, firmware, check, details, found: Cell::new(false),
+        let me = Rc::new(SystemPage { base, model, os, cpu, mem, disk, updates, firmware, check, get, details, found: Cell::new(false),
                                       ticks: RefCell::default(), fixed: RefCell::default() });
         let p = me.clone();
         update.connect_clicked(move |_| {
@@ -189,6 +203,8 @@ impl SystemPage {
             };
             p.terminal(cmd);
         });
+        let p = me.clone();
+        me.get.connect_clicked(move |_| p.terminal(if sys::is_arch() { "sudo pacman -S --needed resources" } else { "sudo apt install resources" }));
         let p = me.clone();
         me.check.connect_clicked(move |_| p.on_check());
         me.every(3);
