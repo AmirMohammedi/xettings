@@ -19,7 +19,7 @@ pub struct State {
     fixed: Fixed,
     mem: (f64, f64),
     disk: Disk,
-    updates: usize,
+    updates: Option<usize>,
     ticks: Vec<f64>,
     up: f64,
 }
@@ -74,7 +74,12 @@ impl Page for SystemPage {
             self.cpu.update("…", &threads, 0.0, false);
         }
         crate::home::show_storage(&self.mem, &self.disk, s.mem, &s.disk);
-        self.updates.set_subtitle(&if s.updates > 0 { format!("{} updates ready", s.updates) } else { "No updates in the last check. Press Update to check again.".into() });
+        self.updates.set_subtitle(&match s.updates {
+            Some(0) => "No updates in the last check. Press Update to check again.".into(),
+            Some(1) => "1 update ready".into(),
+            Some(n) => format!("{n} updates ready"),
+            None => sys::update_command().map_or("Press Update to choose the command for your system".into(), |c| format!("Runs {c}")),
+        });
     }
 }
 
@@ -121,6 +126,8 @@ impl SystemPage {
         let g = base.group("Updates", "");
         let updates = row("System updates", "Your system and apps");
         updates.add_prefix(&ui::badge("software-update-available-symbolic", "wifi", true));
+        let own = ui::flat_button("document-edit-symbolic", "Use your own update command");
+        updates.add_suffix(&own);
         let update = ui::text_button("Update");
         updates.add_suffix(&update);
         g.add(&updates);
@@ -195,20 +202,37 @@ impl SystemPage {
         let me = Rc::new(SystemPage { base, model, os, cpu, mem, disk, updates, firmware, check, get, details, found: Cell::new(false),
                                       ticks: RefCell::default(), fixed: RefCell::default() });
         let p = me.clone();
-        update.connect_clicked(move |_| {
-            let cmd = if sys::is_arch() {
-                if sys::has("yay") { "yay -Syu" } else if sys::has("paru") { "paru -Syu" } else { "sudo pacman -Syu" }
-            } else {
-                "sudo apt update && sudo apt full-upgrade"
-            };
-            p.terminal(cmd);
+        update.connect_clicked(move |_| match sys::update_command() {
+            Some(c) => p.terminal(&c),
+            None => p.choose(),
         });
+        let p = me.clone();
+        own.connect_clicked(move |_| p.choose());
         let p = me.clone();
         me.get.connect_clicked(move |_| p.terminal(if sys::is_arch() { "sudo pacman -S --needed resources" } else { "sudo apt install resources" }));
         let p = me.clone();
         me.check.connect_clicked(move |_| p.on_check());
         me.every(3);
         me
+    }
+
+    /// For systems we don't know, and for people who update in their own way.
+    fn choose(self: &Rc<Self>) {
+        let usual = sys::usual_update();
+        let note = match usual {
+            Some(u) => format!("The Update button runs this in a terminal. Leave it empty for the usual one: {}", gtk::glib::markup_escape_text(u)),
+            None => "The Update button runs this in a terminal.".into(),
+        };
+        let me = self.clone();
+        form(&self.base.host.win, "Update command", &note, &[Ask::Text("Command", &sys::prefs().update)], "Save",
+             move |v| (usual.is_none() && v[0].trim().is_empty()).then(|| "Type a command first".into()),
+             move |v| {
+                 let (command, p) = (v[0].trim().to_string(), me.clone());
+                 in_thread(move || sys::save_prefs(&sys::Prefs { update: command, ..sys::prefs() }), move |r| {
+                     p.base.host.toast(r.as_ref().map_or_else(|e| e.as_str(), |_| "Saved"));
+                     p.refresh();
+                 });
+             });
     }
 
     fn terminal(&self, command: &str) {

@@ -391,3 +391,10 @@ fn round_corners() {
     assert!(c.windows(2).all(|w| w[0] >= w[1]) && c[0] > 6 && c[13] == 0);
     assert!(crate::menu::corner(0).is_empty());
 }
+
+#[test]
+fn no_password_window() {
+    let err = "Error creating textual authentication agent: Error opening current controlling terminal for the process (`/dev/tty'): No such device or address";
+    let o = crate::sys::Out { ok: false, out: String::new(), err: err.into() };
+    assert!(crate::sys::checked(&["pkexec"], o).unwrap_err().starts_with("The password window"));
+}

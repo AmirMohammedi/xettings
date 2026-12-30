@@ -23,7 +23,7 @@ pub struct State {
     profile: String,
     mem: (f64, f64),
     disk: Disk,
-    updates: usize,
+    updates: Option<usize>,
     model: String,
     os: String,
     up: f64,
@@ -92,7 +92,7 @@ impl Page for HomePage {
             Some(v) => format!("{v:.0}%"),
         };
         let power = s.battery.as_ref().map(|b| format!("{}%{}", b.percent, if b.state == "Charging" { " · charging" } else { "" })).unwrap_or_default();
-        let system = if s.updates > 0 { format!("{} updates ready", s.updates) } else { "Up to date".into() };
+        let system = match s.updates { Some(0) => "Up to date".into(), Some(1) => "1 update ready".into(), Some(n) => format!("{n} updates ready"), None => String::new() };
         self.wifi.update(s.has_wifi && s.wifi_on, wifi, s.has_wifi);
         self.bluetooth.update(bt_on == Some(true), &bt_text, bt_on.is_some());
         if !self.hs.working() {
@@ -108,7 +108,7 @@ impl Page for HomePage {
         self.volume.put(s.volume.unwrap_or(0.0).min(100.0));
         self.volume.row.set_sensitive(s.volume.is_some());
         show_storage(&self.mem, &self.disk, s.mem, &s.disk);
-        let (count, note) = if s.updates > 0 { (s.updates.to_string(), "ready to install") } else { ("None".into(), "in the last check") };
+        let (count, note) = match s.updates { Some(0) => ("None".into(), "in the last check"), Some(n) => (n.to_string(), "ready to install"), None => ("–".to_string(), "not counted here") };
         self.update.update(&count, note, 0.0, false);
         for (name, text) in [("wifi", wifi), ("bluetooth", &bt_text), ("hotspot", hotspot), ("sound", &sound), ("power", &power),
                              ("display", if n.on { "Night light on" } else { "" }), ("system", &system)] {

@@ -148,7 +148,8 @@ The installer supports `apt` (Debian-based) and `pacman` (Arch-based) systems.
 | Debian 13 or newer, XFCE | ❔ Should work, not tested | Debian 13's own Rust is too old: take `cargo` from `trixie-backports`, or use [rustup](https://rustup.rs) |
 | Xubuntu 26.04 or newer | ❔ Should work, not tested | |
 | Debian 12, Xubuntu 24.04, Linux Mint 22 XFCE | ❌ No | Their libadwaita is older than 1.7 |
-| Fedora, openSUSE and others, XFCE | ❌ Not by itself | No `apt` or `pacman`: you would install the packages yourself, and Apps, updates and package cleaning would not work |
+| Void Linux, XFCE | ⚠️ Partly | Updates use `xbps-install`. You install the packages yourself, and Apps can't uninstall |
+| Fedora, openSUSE and others, XFCE | ❌ Not by itself | No `apt` or `pacman`: you would install the packages yourself, and Apps and package cleaning would not work. For updates, choose your own command on the System page |
 
 Tested on one computer so far, a Framework Laptop 13 (AMD). Reports from other computers are welcome.
 

@@ -32,6 +32,7 @@ install -Dm755 bin/xettings "$app.new"   # the old one stays until the new one i
 mv -f "$app.new" "$app"
 install -m755 data/wifi-status data/bar-status data/clock-center "$dir/"
 install -Dm644 -t "$HOME/.local/share/icons/hicolor/scalable/status" data/xettings-hotspot-off-symbolic.svg
+install -Dm644 data/xettings.svg "$HOME/.local/share/icons/hicolor/scalable/apps/xettings.svg"
 mkdir -p "$HOME/.config/autostart" "$menu"
 printf '[Desktop Entry]\nType=Application\nName=Wi-Fi menu\nExec="%s" --wifi-menu --ready\nOnlyShowIn=XFCE;\nNoDisplay=true\n' "$app" \
   > "$HOME/.config/autostart/xettings-wifi-menu.desktop"

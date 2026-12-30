@@ -56,11 +56,15 @@ pub fn exec(cmd: &[&str], stdin: Option<String>, secs: u64) -> Res<Out> {
     }
 }
 
-fn checked(cmd: &[&str], o: Out) -> Res<String> {
+pub fn checked(cmd: &[&str], o: Out) -> Res<String> {
     if o.ok {
         return Ok(o.out);
     }
     let text = if o.err.trim().is_empty() { o.out.trim() } else { o.err.trim() };
+    if text.contains("textual authentication agent") {
+        // pkexec found no password window for this session, and no terminal to ask in.
+        return Err("The password window can't open. Log out, log in again, and try once more.".into());
+    }
     Err(if text.is_empty() { format!("{} failed", cmd[0]) } else { text.to_string() })
 }
 
@@ -105,6 +109,29 @@ pub fn app_file() -> String {
 
 pub fn is_arch() -> bool {
     has("pacman") && !has("apt-get")
+}
+
+/// Void Linux.
+fn is_void() -> bool {
+    has("xbps-install") && !has("apt-get") && !is_arch()
+}
+
+/// What updates this system, if we know it.
+pub fn usual_update() -> Option<&'static str> {
+    if is_arch() {
+        Some(if has("yay") { "yay -Syu" } else if has("paru") { "paru -Syu" } else { "sudo pacman -Syu" })
+    } else if has("apt-get") {
+        Some("sudo apt update && sudo apt full-upgrade")
+    } else if is_void() {
+        Some("sudo xbps-install -Su")
+    } else {
+        None
+    }
+}
+
+/// The person's own command goes first.
+pub fn update_command() -> Option<String> {
+    Some(prefs().update.trim().to_string()).filter(|c| !c.is_empty()).or(usual_update().map(String::from))
 }
 
 fn write_file_mode(path: &Path, text: &str, mode: Option<u32>) -> Res<()> {
@@ -290,11 +317,15 @@ pub fn graphics() -> String {
 }
 
 /// Counted again only when the package lists or installed packages changed: it takes a while.
-pub fn updates_ready() -> usize {
+/// Nothing on systems whose packages we don't know.
+pub fn updates_ready() -> Option<usize> {
     static SEEN: Mutex<Option<(Vec<Option<std::time::SystemTime>>, usize)>> = Mutex::new(None);
-    let arch = is_arch();
+    let (arch, void) = (is_arch(), is_void());
+    if !arch && !void && !has("apt-get") { return None }
     let paths: [&str; 2] = if arch {
         ["/var/lib/pacman/local", "/var/lib/pacman/sync"]
+    } else if void {
+        ["/var/db/xbps", "/var/cache/xbps"]
     } else {
         ["/var/lib/apt/lists", "/var/lib/dpkg/status"]
     };
@@ -302,16 +333,18 @@ pub fn updates_ready() -> usize {
         .map(|p| std::fs::metadata(p).and_then(|m| m.modified()).ok()).collect();
     let mut seen = SEEN.lock().unwrap_or_else(|e| e.into_inner());
     match &*seen {
-        Some((s, n)) if *s == stamp => *n,
+        Some((s, n)) if *s == stamp => Some(*n),
         _ => {
-            let n = if arch {
+            let n = if void {
+                try_sh(&["xbps-install", "-un"]).lines().filter(|l| l.split_whitespace().nth(1) == Some("update")).count()
+            } else if arch {
                 let out = if has("checkupdates") { try_sh(&["checkupdates"]) } else { try_sh(&["pacman", "-Qu"]) };
                 out.lines().filter(|l| !l.trim().is_empty()).count()
             } else {
                 try_sh(&["apt", "list", "--upgradable"]).lines().filter(|l| l.contains('/')).count()
             };
             *seen = Some((stamp, n));
-            n
+            Some(n)
         }
     }
 }
@@ -803,16 +836,19 @@ pub struct Prefs {
     pub news: bool,
     /// A short sound when the volume changes.
     pub ding: bool,
+    /// The person's own command for system updates. Empty: the usual one of this system.
+    pub update: String,
 }
 
 pub fn prefs() -> Prefs {
     let d = load_json(&config("xettings.json"));
     Prefs { band: d["band"].as_str().unwrap_or("auto").into(), autooff: d["autooff"].as_i64().unwrap_or(0), saver: d["saver"].as_bool().unwrap_or(true),
-            news: d["news"].as_bool().unwrap_or(true), ding: d["ding"].as_bool().unwrap_or(true) }
+            news: d["news"].as_bool().unwrap_or(true), ding: d["ding"].as_bool().unwrap_or(true),
+            update: d["update"].as_str().unwrap_or("").into() }
 }
 
 pub fn save_prefs(p: &Prefs) -> Res<()> {
-    write_file(&config("xettings.json"), &json!({"band": p.band, "autooff": p.autooff, "saver": p.saver, "news": p.news, "ding": p.ding}).to_string())
+    write_file(&config("xettings.json"), &json!({"band": p.band, "autooff": p.autooff, "saver": p.saver, "news": p.news, "ding": p.ding, "update": p.update}).to_string())
 }
 
 /// The card uses one channel at a time, so follow the current Wi-Fi if any.

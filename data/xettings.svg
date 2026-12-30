@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Xettings">
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4f9bff"/><stop offset="1" stop-color="#1a5fd0"/></linearGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#b)"/>
+  <g stroke="#fff" stroke-width="16" stroke-linecap="round" fill="none">
+    <path d="M60 84h136M60 128h136M60 172h136" opacity=".38"/>
+    <path d="M60 84h84M60 128h36M60 172h100"/>
+  </g>
+  <g fill="#fff"><circle cx="152" cy="84" r="19"/><circle cx="100" cy="128" r="19"/><circle cx="166" cy="172" r="19"/></g>
+</svg>
